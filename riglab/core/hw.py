@@ -186,8 +186,7 @@ class LiquidctlBackend:
         try:
             from liquidctl import find_liquidctl_devices
         except ImportError:
-            self.error = ("USB fan hub support (liquidctl) isn't included in this build - motherboard fans still work. "
-                          "See Help > Fan hubs for how to add it.")
+            self.error = ("USB fan hub support (liquidctl) isn't included in this build - motherboard fans still work.")
             return False
         self.skipped = []
         try:

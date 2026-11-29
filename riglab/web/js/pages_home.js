@@ -16,8 +16,10 @@ App.pages.home = {
       h("div.home-calm",
         h("div.card.home-center", h("div.small.muted", greet), healthDial({ link: true }), colourKey()),
         h("div.stack.home-side",
+          (App.info.ui || {}).rig_preview === false ? null : RigPreview.render(),
           this.light,
-          h("div.card", cardHead("Pinned tools", "star", h("button.btn.sm.ghost", { onclick: () => go("tools") }, "All tools →")), this.pins))),
+          h("div.card", cardHead("Favourites", "star", h("button.btn.sm.ghost", { onclick: () => go("tools") }, "All tools →")), this.pins))),
+      this.month = h("div.mt"),
       h("div.mt", { "data-anchor": "presets" },
         h("div.row", { style: { alignItems: "baseline", gap: "12px", padding: "8px 2px 10px" } }, h("h2.home-h2", "Presets"),
           h("span.small.muted", "Set up your whole PC in one go. You'll see what changes first.")),
@@ -26,13 +28,30 @@ App.pages.home = {
     this.drawPins();
     this.loadLight();
     this.loadNotes();
+    this.loadMonth();
+  },
+  /* "Your month": health, changes and clean-up from the last 30 days. Clicking a line opens the matching page. */
+  async loadMonth() {
+    let m = null;
+    try { m = await App.api.monthly_summary(); } catch { m = null; }
+    if (!m || !document.body.contains(this.el)) return;
+    const row = (txt, page, ic) => h("button.month-row", { onclick: () => go(page), title: "Open " + page }, icon(ic), h("span", txt), h("span.muted", "→"));
+    this.month.replaceChildren(h("div.card.month-card", cardHead("Your month", "calendar", h("span.small.muted", "last 30 days")),
+      m.enough ? h("div.month-body",
+        h("div.month-lines",
+          m.lines[0] && m.checks ? row(m.lines[0], "dashboard", "heart") : null,
+          row(m.lines[m.checks ? 1 : 0], "history", "undo"),
+          m.freed ? row(m.lines[m.lines.length - 1], "storage", "trash") : null),
+        m.points && m.points.length >= 2 ? sparkline(m.points, { fmt: (v) => Math.round(v) + "/100", label: "Health this month", w: 200, hgt: 40, color: "var(--good)" }) : null)
+        : emptyState("calm", "Check back after a few days", "RigLab builds this from your health checks, changes and clean-ups. Run a health check to get started.",
+          h("button.btn.sm", { onclick: () => go("dashboard") }, icon("heart"), "Check my PC"))));
   },
   drawPins() {
     const F = window.FEATURES || [];
     const items = Pins.get().map(id => F.find(f => f.id === id && f.tile)).filter(Boolean).slice(0, window.MAX_PINS || 4);
     this.pins.replaceChildren(items.length
       ? h("div.pin-grid", items.map(f => toolTile(f, { onPin: () => this.drawPins() })))
-      : h("div.small.muted", "Nothing pinned. Tap the star on any tool in Tools to put it here."));
+      : h("div.small.muted", "No favourites yet. Tap the star on any tool in Tools to put it here."));
   },
   async loadLight() {
     let st = null;

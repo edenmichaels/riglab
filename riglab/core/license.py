@@ -34,7 +34,6 @@ except ImportError:  # pragma: no cover
     InvalidSignature = Exception
 
 TOKEN_VERSION = 1
-GRACE_DAYS = 14
 DAY = 86400
 CLOCK_SLACK = DAY            # how far the PC clock may go backwards before we stop trusting it
 
@@ -45,38 +44,21 @@ PUBLIC_KEYS: list[str] = []
 PLAN_FREE, PLAN_TRIAL, PLAN_SUB, PLAN_LIFETIME = "free", "trial", "subscription", "lifetime"
 
 # ----------------------------------------------------------------------------- features
-# Never behind a paywall. has() is always True for these.
-ALWAYS_FREE = frozenset({
-    "monitor",            # live sensors + history
-    "alerts",             # temperature alerts
-    "sysinfo",            # hardware inventory
-    "health",             # health check and its fixes
-    "reset_stock",        # GPU / OC / fan / lighting reset to stock, RGB off
-    "stop",               # stopping a stress test, benchmark or validation run
-    "fans_manual",        # manual fan speed + handing fans back to the motherboard
-    "restore_point",      # create a Windows restore point
-})
+# The Free / Pro split lives in ONE file: riglab/tiers.json (plain JSON, so it's easy to read and change).
+def _load_tiers() -> dict:
+    return json.loads((Path(__file__).resolve().parent.parent / "tiers.json").read_text(encoding="utf-8"))
 
-# Included in Free, with limits enforced where the feature lives (see FREE_LIMITS).
-FREE = frozenset({"fan_curves", "lighting_static", "stress", "bench", "crash_scan"})
 
-# Pro (subscription, lifetime or trial).
-PRO = frozenset({
-    "gpu_tune",           # apply GPU tuning values + guided validation
-    "oc_validate",        # overclock guide validation runs
-    "stress_unlimited",   # stress tests longer than the free limit
-    "bench_history",      # benchmark history and run-vs-run comparison
-    "lighting_fx",        # animated effects, LED mapping, painting, per-game lighting
-    "fan_curves_unlimited",
-    "overlay",            # in-game overlay
-    "logging",            # sensor logging to file + report export
-    "crash_analyze",      # crash-dump analysis
-    "tweaks",             # Windows tweaks, power plans, startup manager, clean-up
-})
-
-FREE_LIMITS = {"fan_curves": 1, "stress_minutes": 10}
+TIERS = _load_tiers()
+ALWAYS_FREE = frozenset(TIERS["always_free"])      # never behind a paywall: has() is always True for these
+FREE = frozenset(TIERS["free"])                    # in Free, with the limits in FREE_LIMITS
+PRO = frozenset(TIERS["pro"])                      # subscription, lifetime or trial
+FREE_LIMITS = dict(TIERS["free_limits"])
+GRACE_DAYS = max(14, min(30, int(TIERS.get("grace_days", 21))))     # offline grace is always 14-30 days
+SAFETY = frozenset({"monitor", "alerts", "reset_stock", "stop", "fans_manual", "undo"})
 
 assert not (ALWAYS_FREE & PRO) and not (FREE & PRO), "a safety/free feature must never be listed as Pro"
+assert SAFETY <= ALWAYS_FREE, "safety monitoring and stock resets must always be free"
 
 
 # ----------------------------------------------------------------------------- machine id
@@ -183,7 +165,7 @@ class Entitlements:
         return {"plan": self.plan, "status": self.status, "features": sorted(self.features),
                 "license_id": self.license_id, "expires_at": self.expires_at, "grace_until": self.grace_until,
                 "days_left": self.days_left, "message": self.message, "limits": dict(FREE_LIMITS) if self.plan == PLAN_FREE else {},
-                "pro": self.plan != PLAN_FREE}
+                "pro": self.plan != PLAN_FREE, "locked": sorted(PRO - self.features)}
 
 
 def _free(status="free", message="", **kw) -> Entitlements:
@@ -193,6 +175,10 @@ def _free(status="free", message="", **kw) -> Entitlements:
 def evaluate(token: str | None, *, now: float | None = None, this_machine: str | None = None,
              public_keys: list[str] | None = None, last_seen: float | None = None) -> Entitlements:
     """Turn a stored token into what the user may use right now. Never raises."""
+    keys = PUBLIC_KEYS if public_keys is None else public_keys
+    if not keys:                               # licensing not switched on in this build (no server key yet)
+        return Entitlements("unlocked", "active", ALWAYS_FREE | FREE | PRO,
+                            message="Licensing isn't switched on in this build - everything is unlocked")
     if not token:
         return _free()
     now = time.time() if now is None else now
@@ -258,7 +244,18 @@ class LicenseStore:
 
     def clear(self) -> None:
         d = self._read()
-        d.pop("token", None)
+        for k in ("token", "key", "last_check"):
+            d.pop(k, None)
+        self._write(d)
+
+    def meta(self) -> dict:
+        """The licence key (so a subscription can be re-checked) and when it was last checked."""
+        d = self._read()
+        return {"key": d.get("key"), "last_check": d.get("last_check")}
+
+    def set_meta(self, **kw) -> None:
+        d = self._read()
+        d.update({k: v for k, v in kw.items() if v is not None})
         self._write(d)
 
     def entitlements(self, *, now: float | None = None, **kw) -> Entitlements:

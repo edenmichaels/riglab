@@ -141,20 +141,42 @@ function toolTile(f, { onPin } = {}) {
     adv ? h("div.tile-adv-tag", "Advanced view →") : null);
 }
 
+/* 3.13: tools are grouped (window.TOOL_GROUPS). A row of group buttons picks one group or "All"; the choice is
+   remembered (ui.tools_group). Favourites (the starred tools - the same ones Home shows) sit at the top. The search
+   box looks across every group. Simple view still marks the technical tools "opens in Advanced view". */
 App.pages.tools = {
   render(el) {
     this.el = el;
-    const S = isSimple(), F = (window.FEATURES || []).filter(f => f.tile);
-    el.append(plainHead("Tools", "Everything RigLab can do. Tap a tool to open it. Tap the star to put it on Home.",
-      "Tools", "Every tool. The star pins it to Home (up to 4)."));
-    const everyday = F.filter(f => !f.simple.link), advanced = F.filter(f => f.simple.link);
-    const draw = () => this.grid.replaceChildren(
-      h("div.tile-grid", everyday.map(f => toolTile(f, { onPin: draw }))),
-      h("h2.home-h2.mt", S ? "Advanced tools" : "More tools"),
-      S ? h("div.small.muted", { style: { margin: "-4px 0 12px" } }, "These are more technical, so they open in Advanced view. You can switch back any time.") : null,
-      h("div.tile-grid", advanced.map(f => toolTile(f, { onPin: draw }))));
+    const F = (window.FEATURES || []).filter(f => f.tile), G = window.TOOL_GROUPS || [];
+    el.append(plainHead("Tools", "Everything RigLab can do, in groups. Tap a tool to open it. Tap the star to make it a favourite (it shows on Home too).",
+      "Tools", "Grouped tools. Star = favourite (shown on Home, up to 4). Search looks in every group."));
+    const ui = () => (App.info.ui ||= {});
+    let group = G.some(g => g.id === ui().tools_group) ? ui().tools_group : "all", q = "";
+    const search = h("input.inp.tools-search", { type: "search", placeholder: "Search tools…", "aria-label": "Search tools",
+      oninput: (e) => { q = e.target.value.trim().toLowerCase(); draw(); } });
+    const chips = h("div.group-chips", { role: "tablist", "aria-label": "Tool groups" });
+    const pick = (id) => { group = id; ui().tools_group = id; try { App.api.ui_set({ tools_group: id }); } catch { /* preview */ } draw(); };
+    const drawChips = () => chips.replaceChildren(...[{ id: "all", name: "All", icon: "grid" }, ...G].map(g =>
+      h("button.chip" + (group === g.id ? ".on" : ""), { role: "tab", "aria-selected": group === g.id, title: g.desc || "Every tool", onclick: () => pick(g.id) }, icon(g.icon), g.name)));
+    const match = (f) => !q || (f.name + " " + f.keywords + " " + f.tile.short + " " + f.tile.desc).toLowerCase().includes(q);
+    const grid = (list) => h("div.tile-grid", list.map(f => toolTile(f, { onPin: draw })));
+    const draw = () => {
+      drawChips();
+      const favs = Pins.get().map(id => F.find(f => f.id === id)).filter(Boolean).filter(match);
+      const parts = [];
+      if (favs.length && !q) parts.push(h("h2.home-h2", icon("star"), " Favourites"), grid(favs));
+      const groups = q || group === "all" ? G : G.filter(g => g.id === group);
+      for (const g of groups) {
+        const list = F.filter(f => f.group === g.id && match(f));
+        if (!list.length) continue;
+        parts.push(h("section.tool-group", { "data-group": g.id },
+          h("h2.home-h2.mt", icon(g.icon), " " + g.name, h("span.small.muted", { style: { marginLeft: "10px", fontWeight: 400 } }, g.desc)), grid(list)));
+      }
+      if (!parts.length) parts.push(emptyState("search", `No tools match "${q}".`, "Try a shorter word, like fan, clean or speed."));
+      this.grid.replaceChildren(...parts);
+    };
     this.grid = h("div");
-    el.append(this.grid);
+    el.append(h("div.row.wrap.tools-bar", { style: { gap: "12px", alignItems: "center" } }, chips, search), this.grid);
     draw();
   },
 };

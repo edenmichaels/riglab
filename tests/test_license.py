@@ -56,8 +56,10 @@ def test_garbage_never_raises_and_is_free(junk):
     assert e.plan == "free" and not e.has("gpu_tune") and e.has("monitor")
 
 
-def test_no_public_key_means_free():
-    assert lic.evaluate(make(), now=T0, this_machine=ME, public_keys=[]).plan == "free"
+def test_no_public_key_means_licensing_is_off_and_everything_unlocked():
+    # a build without the server key (Eden's test builds) must not lock anything
+    e = lic.evaluate(None, now=T0, public_keys=[])
+    assert e.plan == "unlocked" and e.has("gpu_tune") and e.has("monitor")
 
 
 def test_key_rotation_second_key_accepted():
@@ -87,8 +89,9 @@ def test_subscription_after_grace_falls_back_to_free():
     assert e.has("monitor") and e.has("reset_stock") and e.has("fan_curves")
 
 
-def test_token_cannot_grant_more_than_14_days_grace():
-    e = ev(make(offline_grace_until=T0 + 400 * DAY), days=30 + 15)
+def test_token_cannot_grant_more_than_the_policy_grace():
+    assert 14 <= lic.GRACE_DAYS <= 30
+    e = ev(make(offline_grace_until=T0 + 400 * DAY), days=30 + lic.GRACE_DAYS + 1)
     assert e.status == "expired"
 
 
@@ -159,3 +162,18 @@ def test_corrupt_store_file_is_free(tmp_path):
     p = tmp_path / "license.json"
     p.write_text("{not json")
     assert lic.LicenseStore(p).entitlements(now=T0, this_machine=ME, public_keys=PUB).plan == "free"
+
+
+def test_tiers_file_is_the_single_source_and_safety_is_free():
+    import json
+    from pathlib import Path
+    t = json.loads((Path(lic.__file__).resolve().parent.parent / "tiers.json").read_text(encoding="utf-8"))
+    assert set(t["pro"]) == lic.PRO and set(t["always_free"]) == lic.ALWAYS_FREE
+    for k in ("monitor", "alerts", "reset_stock", "stop", "fans_manual", "undo"):
+        assert k in t["always_free"] and k not in t["pro"]
+    assert 2 <= t["device_limit"] <= 3 and t["trial_days"] == 14
+
+
+def test_expired_licence_still_has_every_safety_feature():
+    e = ev(make(), days=400)
+    assert e.plan == "free" and all(e.has(k) for k in lic.SAFETY)
