@@ -228,7 +228,7 @@ class LightingEngine:
                 self.msg = self.host.error or "Lighting service not running"
                 return False
             try:
-                from openrgb import OpenRGBClient
+                from .orgb import OpenRGBClient
                 try:
                     self.client = OpenRGBClient("127.0.0.1", PORT, name="RigLab")
                 except Exception:  # noqa: BLE001 - older OpenRGB builds speak an older SDK protocol
@@ -475,7 +475,7 @@ class LightingEngine:
         return frame
 
     def _run(self):
-        from openrgb.utils import RGBColor
+        from .orgb import RGBColor
         t0 = time.perf_counter()
         frames, fps_t = 0, time.time()
         while not self._stop.is_set():
@@ -546,7 +546,7 @@ class LightingEngine:
             self._stop.wait(max(0.0, 1 / 30 - (time.perf_counter() - tick)))
 
     def _static(self, d, c):
-        from openrgb.utils import RGBColor
+        from .orgb import RGBColor
         names = [m.name.lower() for m in d.modes]
         if "static" in names and d.modes[d.active_mode].name.lower() != "static":
             d.set_mode("static")

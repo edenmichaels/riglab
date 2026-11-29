@@ -90,20 +90,55 @@ def tools():
         if (src / "OpenRGB.exe").exists():
             shutil.copytree(src, VENDOR / "openrgb", dirs_exist_ok=True)
     say("  RGB drivers (OpenRGB): " + ("ok" if orgb.exists() else "not bundled - the Lighting page offers the download"))
+    # never ship the old WinRing0 driver: Windows Defender flags it (LibreHardwareMonitor 0.9.5+ and OpenRGB 1.0+
+    # use the signed PawnIO driver instead)
+    from riglab.core.pawnio import remove_winring0
+    gone = remove_winring0([VENDOR])
+    if gone:
+        say(f"  removed {len(gone)} WinRing0 file(s) (flagged by Windows Defender) from the bundled tools")
 
 
 # ----------------------------------------------------------------------------- 2. RigLab.exe
+def version_info(ver: str) -> str:
+    """Windows "Details" tab of RigLab.exe (right-click > Properties): product name, version, publisher."""
+    nums = [int(x) for x in (ver.split("-")[0].split(".") + ["0", "0", "0"])[:4]]
+    t = tuple(nums)
+    return f"""VSVersionInfo(
+  ffi=FixedFileInfo(filevers={t}, prodvers={t}, mask=0x3f, flags=0x0, OS=0x40004, fileType=0x1, subtype=0x0, date=(0, 0)),
+  kids=[StringFileInfo([StringTable('040904B0', [
+    StringStruct('CompanyName', 'RigLab'),
+    StringStruct('FileDescription', 'RigLab - PC health, fans, lighting and performance'),
+    StringStruct('FileVersion', '{ver}'),
+    StringStruct('InternalName', 'RigLab'),
+    StringStruct('LegalCopyright', 'Copyright (c) RigLab. All rights reserved.'),
+    StringStruct('OriginalFilename', 'RigLab.exe'),
+    StringStruct('ProductName', 'RigLab'),
+    StringStruct('ProductVersion', '{ver}')])]),
+  VarFileInfo([VarStruct('Translation', [1033, 1200])])])
+"""
+
+
 def exe():
     say("[3/4] Building RigLab.exe (a few minutes the first time)…")
     shutil.rmtree(DIST, ignore_errors=True)
     ico = SRC / "riglab" / "web" / "riglab.ico"
+    from riglab.core.config import APP_VERSION
+    vfile = WORK / "version_info.txt"
+    vfile.parent.mkdir(parents=True, exist_ok=True)
+    vfile.write_text(version_info(APP_VERSION), encoding="utf-8")
+    # liquidctl (Corsair Commander / NZXT fan hubs) is GPL-3.0: it can't go into the closed-source build you sell.
+    # RIGLAB_COMMERCIAL=1 leaves it out (RigLab then says "fan hub support isn't included" instead of erroring).
+    commercial = os.environ.get("RIGLAB_COMMERCIAL") == "1"
+    gpl = [] if commercial else ["--collect-all", "liquidctl"]
+    say("  sale build: GPL fan-hub library left out" if commercial else "  test build: includes the GPL fan-hub library (not for sale builds)")
     p = run([sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", "--log-level", "WARN",
-             "--windowed", "--uac-admin", "--name", "RigLab", "--icon", ico,
+             "--windowed", "--uac-admin", "--name", "RigLab", "--icon", ico, "--version-file", vfile,
+             *(["--exclude-module", "liquidctl"] if commercial else []),
              "--distpath", DIST, "--workpath", WORK / "pyi", "--specpath", WORK,
              "--add-data", f"{SRC / 'riglab' / 'web'};riglab/web",
              "--collect-submodules", "riglab",
-             "--collect-all", "pythonnet", "--collect-all", "clr_loader", "--collect-all", "webview", "--collect-all", "liquidctl",
-             "--hidden-import", "hid", "--hidden-import", "openrgb", "--hidden-import", "pynvml", "--hidden-import", "pystray._win32",
+             "--collect-all", "pythonnet", "--collect-all", "clr_loader", "--collect-all", "webview", *gpl,
+             "--hidden-import", "hid", "--hidden-import", "pynvml", "--hidden-import", "pystray._win32",
              SRC / "main.py"], cwd=SRC)
     app = DIST / "RigLab" / "RigLab.exe"
     if p.returncode != 0 or not app.exists():
@@ -111,8 +146,44 @@ def exe():
         fail("PyInstaller couldn't build RigLab.exe:\n" + tail)
     if VENDOR.exists():
         shutil.copytree(VENDOR, DIST / "RigLab" / "vendor", dirs_exist_ok=True)
+    if signing():
+        sign(app)                                  # RigLab.exe signed before it goes into the installer
     size = sum(f.stat().st_size for f in (DIST / "RigLab").rglob("*") if f.is_file()) / 2**20
     say(f"  RigLab.exe built ({size:.0f} MB with its files)")
+
+
+# ----------------------------------------------------------------------------- code signing
+# Switched on by environment variables, so the same build works signed or unsigned (see docs/CODE-SIGNING.md):
+#   SIGN_PFX + SIGN_PFX_PASSWORD   a .pfx certificate file (older style certificates)
+#   SIGN_COMMAND                   a command with {file} in it, for cloud signing tools (e.g. SSL.com eSigner
+#                                  CodeSignTool, DigiCert KeyLocker, Certum SimplySign): the certificate stays in
+#                                  the provider's cloud HSM, which is how new certificates are issued since 2023
+TIMESTAMP = "http://timestamp.digicert.com"
+
+
+def signing() -> bool:
+    return bool(os.environ.get("SIGN_COMMAND") or os.environ.get("SIGN_PFX"))
+
+
+def signtool() -> str:
+    kits = Path(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")) / "Windows Kits" / "10" / "bin"
+    found = sorted(kits.glob("*/x64/signtool.exe"))
+    return str(found[-1]) if found else "signtool.exe"
+
+
+def sign_cmd(file) -> list[str] | str:
+    if os.environ.get("SIGN_COMMAND"):
+        return os.environ["SIGN_COMMAND"].replace("{file}", f'"{file}"')
+    return [signtool(), "sign", "/f", os.environ["SIGN_PFX"], "/p", os.environ.get("SIGN_PFX_PASSWORD", ""),
+            "/fd", "SHA256", "/tr", TIMESTAMP, "/td", "SHA256", "/d", "RigLab", str(file)]
+
+
+def sign(file):
+    cmd = sign_cmd(file)
+    p = subprocess.run(cmd, shell=isinstance(cmd, str), capture_output=True, text=True)
+    if p.returncode != 0:
+        fail(f"Signing {Path(file).name} failed:\n" + ((p.stdout or "") + (p.stderr or "")).strip()[-800:])
+    say(f"  signed {Path(file).name}")
 
 
 # ----------------------------------------------------------------------------- 3. installer
@@ -144,7 +215,13 @@ def installer(ver):
     tmp_out.mkdir(parents=True)
     built = tmp_out / f"RigLab-Setup-{ver}.exe"
     for attempt in (1, 2):
-        p = run([iscc, "/Qp", f"/DAppVer={ver}", f"/DDistDir={DIST / 'RigLab'}", f"/DSrcDir={SRC}", f"/O{tmp_out}",
+        # with signing on, Inno signs the installer AND the uninstaller it writes (SignTool=riglab in riglab.iss)
+        signarg = []
+        if signing():
+            c = sign_cmd("$f")
+            c = c if isinstance(c, str) else " ".join(f'"{x}"' if " " in x else x for x in c)
+            signarg = [f"/Sriglab={c.replace(chr(34) + '$f' + chr(34), '$f')}", "/DSign=1"]
+        p = run([iscc, "/Qp", *signarg, f"/DAppVer={ver}", f"/DDistDir={DIST / 'RigLab'}", f"/DSrcDir={SRC}", f"/O{tmp_out}",
                  SRC / "installer" / "riglab.iss"])
         if p.returncode == 0 and built.exists():
             break

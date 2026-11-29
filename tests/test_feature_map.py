@@ -108,8 +108,8 @@ def test_home_is_calm_and_presets_cover_gaming():
 
 
 def test_undo_uses_the_standard_icon_with_tooltip():
-    ui = ALL["ui.js"]
-    assert 'undo: "M9 14L4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"' in ui     # Lucide undo-2
+    icons = ALL["icons.js"]
+    assert '"undo": "<path d=\\"M9 14 4 9l5-5\\" />' in icons and "Lucide" in icons        # Lucide undo-2
     assert "Undo last change" in ALL["app.js"]
     assert "Lucide" in ALL["pages_system.js"] and "ISC licence" in ALL["pages_system.js"]
 

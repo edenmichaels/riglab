@@ -12,6 +12,10 @@ AppName=RigLab
 AppVersion={#AppVer}
 AppVerName=RigLab {#AppVer}
 AppPublisher=RigLab
+AppPublisherURL=https://github.com/edenmichaels/riglab
+AppSupportURL=https://github.com/edenmichaels/riglab/issues
+AppUpdatesURL=https://github.com/edenmichaels/riglab/releases/latest
+AppCopyright=Copyright (c) RigLab
 DefaultDirName={autopf}\RigLab
 DefaultGroupName=RigLab
 DisableProgramGroupPage=yes
@@ -22,14 +26,23 @@ ArchitecturesInstallIn64BitMode=x64compatible
 OutputBaseFilename=RigLab-Setup-{#AppVer}
 SetupIconFile={#SrcDir}\riglab\web\riglab.ico
 UninstallDisplayIcon={app}\RigLab.exe
-UninstallDisplayName=RigLab
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
 CloseApplications=yes
 RestartApplications=no
 VersionInfoVersion={#AppVer}
+VersionInfoProductVersion={#AppVer}
+VersionInfoCompany=RigLab
+VersionInfoProductName=RigLab
 VersionInfoDescription=RigLab installer
+UninstallDisplayName=RigLab {#AppVer}
+; admin is needed: RigLab installs to Program Files and reads hardware sensors / controls fans (which Windows
+; only allows for administrators). The installer asks once; RigLab then starts without prompts (scheduled task).
+#ifdef Sign
+SignTool=riglab
+SignedUninstaller=yes
+#endif
 
 [Tasks]
 Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Shortcuts:"
@@ -56,9 +69,11 @@ Filename: "{app}\RigLab.exe"; Description: "Start RigLab now"; Flags: nowait pos
 Filename: "taskkill.exe"; Parameters: "/F /IM RigLab.exe"; Flags: runhidden; RunOnceId: "KillRigLab"
 Filename: "taskkill.exe"; Parameters: "/F /IM PresentMon.exe"; Flags: runhidden; RunOnceId: "KillPresentMon"
 Filename: "schtasks.exe"; Parameters: "/Delete /F /TN ""RigLab"""; Flags: runhidden; RunOnceId: "DelTask"
+Filename: "schtasks.exe"; Parameters: "/Delete /F /TN ""RigLab\Start RigLab"""; Flags: runhidden; RunOnceId: "DelTask2"
 
 [UninstallDelete]
-Type: filesandordirs; Name: "{app}\vendor"
+; everything RigLab put in its program folder (tools, logs, caches) - nothing is left behind
+Type: filesandordirs; Name: "{app}"
 
 [Code]
 procedure KillRunning();
@@ -78,4 +93,20 @@ function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
   KillRunning();
   Result := '';
+end;
+
+// ---- uninstall: ask whether to keep settings (fan curves, lighting, licence, history). Silent uninstall keeps them.
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var Data: String;
+begin
+  if CurUninstallStep = usPostUninstall then
+  begin
+    Data := ExpandConstant('{userappdata}\RigLab');
+    if DirExists(Data) and not UninstallSilent() then
+      if MsgBox('Do you want to keep your RigLab settings?' + #13#10 + #13#10 +
+                'Keep them if you might install RigLab again (your fan curves, lighting, licence and history stay).' + #13#10 +
+                'Choose No to remove everything RigLab saved on this PC.',
+                mbConfirmation, MB_YESNO or MB_DEFBUTTON1) = IDNO then
+        DelTree(Data, True, True, True);
+  end;
 end;

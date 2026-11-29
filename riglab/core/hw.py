@@ -186,7 +186,8 @@ class LiquidctlBackend:
         try:
             from liquidctl import find_liquidctl_devices
         except ImportError:
-            self.error = "liquidctl is missing - reinstall RigLab"
+            self.error = ("USB fan hub support (liquidctl) isn't included in this build - motherboard fans still work. "
+                          "See Help > Fan hubs for how to add it.")
             return False
         self.skipped = []
         try:

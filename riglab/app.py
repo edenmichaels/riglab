@@ -96,6 +96,13 @@ class App:
 
     def _after_start(self):
         self._log_start()
+        try:                                         # an older RigLab may have left WinRing0 in its own folders
+            from .core.config import vendor_dir
+            from .core.pawnio import remove_winring0
+            if remove_winring0([vendor_dir()]):
+                self.events.add("start", "Removed an old WinRing0 driver file from RigLab's folder (Windows Defender flags it).")
+        except Exception:  # noqa: BLE001
+            pass
         if self.config["overlay"]["enabled"]:
             self.apply_overlay()
         self._ov_hotkey_ok = self.overlay_hotkey() or not self.config["overlay"].get("hotkey")
