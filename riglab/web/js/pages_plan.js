@@ -34,7 +34,7 @@ function wrapApi(api) {
     if (typeof f !== "function") return f;
     return async (...a) => {
       const r = await f.apply(t, a);
-      if (r && typeof r === "object" && r.locked) showUpgrade(r.locked);
+      if (r && typeof r === "object" && typeof r.locked === "string") showUpgrade(r.locked);
       else if (k === "change_undo" && r && r.ok !== false) celebrate("undone");
       else if (APPLY_CALLS.has(k) && r !== false && !(r && (r.ok === false || r.error))) celebrate("tick");
       return r;

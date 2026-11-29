@@ -10,14 +10,14 @@ App.pages.home = {
     const hr = new Date().getHours();
     const greet = hr < 12 ? "Good morning" : hr < 18 ? "Good afternoon" : "Good evening";
     this.notes = h("div");
-    this.light = h("div.card.home-light", h("div.small.muted", "Lighting…"));
+    this.rig = (App.info.ui || {}).rig_preview !== false;          // the rig picture and the lighting switch share one card
+    this.light = h(this.rig ? "div.home-light-inline" : "div.card.home-light", { onclick: (e) => e.stopPropagation() }, h("div.small.muted", "Lighting…"));
     this.pins = h("div");
     el.append(this.notes,
       h("div.home-calm",
         h("div.card.home-center", h("div.small.muted", greet), healthDial({ link: true }), colourKey()),
         h("div.stack.home-side",
-          (App.info.ui || {}).rig_preview === false ? null : RigPreview.render(),
-          this.light,
+          this.rig ? RigPreview.render(this.light) : this.light,
           h("div.card", cardHead("Favourites", "star", h("button.btn.sm.ghost", { onclick: () => go("tools") }, "All tools →")), this.pins))),
       this.month = h("div.mt"),
       h("div.mt", { "data-anchor": "presets" },
@@ -62,7 +62,7 @@ App.pages.home = {
     const on = running && eff && eff !== "Off";
     const n = st && st.devices ? st.devices.length : 0;
     if (!running && st && st.status === "starting" && (this.lightTries = (this.lightTries || 0) + 1) < 30) setTimeout(() => this.loadLight(), 2000);
-    this.light.replaceChildren(cardHead("Lighting", "light", h("button.btn.sm.ghost", { onclick: () => go("lighting") }, "Open →")),
+    this.light.replaceChildren(this.rig ? "" : cardHead("Lighting", "light", h("button.btn.sm.ghost", { onclick: () => go("lighting") }, "Open →")),
       h("div.opt", h("div", h("div.t", on ? safe(eff) : running ? "Lights off" : "Lighting not running"),
         h("div.d", running ? `${n} device${n === 1 ? "" : "s"}` : (st && (st.msg || st.error)) || "Open Lighting to start it.")),
         running ? switchEl(!!on, async (v) => {

@@ -60,6 +60,8 @@ class Api:
         self._net_hist = netspeed.History()
         self.startup_notes_list = []
         self._lic = licclient.Client()
+        from .core import updates
+        self._upd = updates.Updater(self._cfg.data.setdefault("updates", {}))
 
     # ------------------------------------------------------------------ general
     def info(self):
@@ -1547,6 +1549,62 @@ class Api:
         webbrowser.open(url)
         return True
 
+    # ------------------------------------------------------------------ updates, diagnostics, feedback, privacy
+    def update_check(self, manual=True):
+        r = self._upd.check(manual=bool(manual))
+        self._cfg.save()
+        return r
+
+    def update_later(self):
+        self._upd.later()
+        self._cfg.save()
+        return {"ok": True, "msg": "OK - RigLab will remind you in a week. You can update any time in Settings → About."}
+
+    def update_download(self):
+        self._upd.download()
+        return self.update_status()
+
+    def update_status(self):
+        u = self._upd
+        return {"busy": u.busy, "progress": round(u.progress, 3), "msg": u.msg, "ready": bool(u.file),
+                "version": (u.found or {}).get("version"), "notes": (u.found or {}).get("notes", "")}
+
+    def update_install(self):
+        if self._upd.install():
+            threading.Timer(1.5, self._app.quit).start()
+            return {"ok": True, "msg": "Updating - RigLab will open again in a moment."}
+        return {"ok": False, "msg": "Download the update first."}
+
+    def diagnostics_copy(self):
+        """'Copy diagnostic info': plain text the screens copy to the clipboard. Names and paths are removed."""
+        from .core import crashreport
+        info = self.info()
+        inv = self._inventory_cache or {}
+        sec = inv.get("sections", {}) if isinstance(inv, dict) else {}
+        pick = lambda k, f: ((sec.get(k) or [{}])[0] or {}).get(f, "")  # noqa: E731
+        info.update(cpu=pick("Processor", "Model"), gpu=pick("Graphics", "Model"), board=pick("Motherboard", "Model"))
+        return {"ok": True, "text": crashreport.diagnostic_text(info)}
+
+    def feedback_send(self, text, include_diag=False):
+        text = (text or "").strip()
+        if len(text) < 3:
+            return {"ok": False, "error": "Type a few words first."}
+        body = text + ("\n\n---\n" + self.diagnostics_copy()["text"] if include_diag else "")
+        if licclient.SERVER:
+            try:
+                licclient._post("/v1/feedback", {"text": body[:8000], "app": APP_VERSION})
+                return {"ok": True, "msg": "Thanks! Your feedback was sent."}
+            except licclient.ServerError:
+                pass
+        import urllib.parse
+        webbrowser.open("mailto:" + SUPPORT_EMAIL + "?subject=" + urllib.parse.quote("RigLab feedback")
+                        + "&body=" + urllib.parse.quote(body[:1800]))
+        return {"ok": True, "msg": "Your email app opened with the message - press Send there."}
+
+    def privacy_list(self):
+        from .core.privacy import INTERNET_USES
+        return [{"what": a, "when": b, "sent": c, "where": d} for a, b, c, d in INTERNET_USES]
+
     # ------------------------------------------------------------------ plan & licence
     # Free / Pro is decided in riglab/tiers.json. Safety (monitoring, alerts, resets, stopping tests, manual fans,
     # Undo) is never checked here - it's always free and works offline.
@@ -1674,6 +1732,7 @@ ACCENTS = ("theme", "cyan", "violet", "emerald", "amber", "crimson", "ocean", "m
 TEXT_SCALES = (0.8, 1, 1.25, 1.5)
 
 
+SUPPORT_EMAIL = "support@riglab.app"      # change to your real support address (docs/LAUNCH-GUIDE.md)
 MAX_PINS = 4
 DEFAULT_PINS = ["netspeed", "storage", "fans", "overlay"]
 
@@ -1702,7 +1761,8 @@ def ui_values(values: dict) -> dict:
             out[k] = v
         elif k == "style" and v in ("solid", "glass"):
             out[k] = v
-        elif k in ("accent_follow", "titlebar", "welcome_done", "splash", "rig_preview", "sparklines") and isinstance(v, bool):
+        elif k in ("accent_follow", "titlebar", "welcome_done", "splash", "rig_preview", "sparklines", "check_updates",
+                   "crash_reports") and isinstance(v, bool):
             out[k] = v
         elif k == "pins" and isinstance(v, list):          # tools pinned to Home (up to 4, no repeats)
             out[k] = list(dict.fromkeys(str(x)[:40] for x in v if isinstance(x, str) and x.strip()))[:MAX_PINS]

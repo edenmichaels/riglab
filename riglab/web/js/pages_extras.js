@@ -182,6 +182,12 @@ App.pages.tools = {
 };
 
 // =================================================================== Themes
+/* a plain on/off row for appearance choices (no risk, so no ⓘ card) */
+function prefRow(title, desc, checked, set) {
+  return h("div.opt", h("div", h("div.t", title), h("div.d", desc)),
+    switchEl(!!checked, async (v) => { try { await set(v); } catch (e) { toast(String(e), true); } }));
+}
+
 App.pages.themes = {
   render(el) {
     el.append(plainHead("Themes", "Pick how RigLab looks. Changes apply straight away and are saved. Green, yellow and red stay easy to read in every theme.",
@@ -209,6 +215,25 @@ App.pages.themes = {
               style: { background: k === "theme" ? `linear-gradient(135deg, ${pal[0]} 50%, ${pal[1]} 50%)` : `linear-gradient(135deg, ${pal[0]}, ${pal[1]})` },
               onclick: () => { ui().accent = k; Theme.set({ accent: k }); } }), h("div.small.muted", { style: { marginTop: "4px" } }, k === "theme" ? "Theme's own" : l));
           }))),
+        h("div.card.mt", cardHead("Style and effects", "sparkle"),
+          h("div.sub", "All of these are light on your PC and stop while RigLab is minimised. 'Reduce animations' (Aa menu) makes them all still."),
+          prefRow("Glass cards", "See-through cards over a slow colour background. Uses solid cards on low-power PCs.", ui().style === "glass", async (v) => {
+            ui().style = v ? "glass" : "solid"; await App.api.ui_set({ style: ui().style }); const g = Glass.apply();
+            if (g.weak) toast("Your PC is low-power, so RigLab keeps solid cards to stay fast.");
+          }),
+          prefRow("Match app colour to my lighting", "The highlight colour slowly follows your RGB lighting. Green, yellow and red never change, and text stays readable.", !!ui().accent_follow, async (v) => {
+            if (v) { const st = await Plan.load(); if (st && st.locked && st.locked.includes("accent_lighting")) { showUpgrade("accent_lighting"); draw(); return; } }
+            ui().accent_follow = v; await App.api.ui_set({ accent_follow: v }); AccentFollow.start();
+          }),
+          prefRow("Live rig picture on Home", "A drawing of your PC that glows with your current lighting.", ui().rig_preview !== false, async (v) => {
+            ui().rig_preview = v; await App.api.ui_set({ rig_preview: v });
+          }),
+          prefRow("Logo when RigLab opens", "A short animated logo while RigLab starts. Click to skip it.", (() => { try { return localStorage.getItem("riglab.splash") !== "off"; } catch { return true; } })(), (v) => {
+            try { localStorage.setItem("riglab.splash", v ? "on" : "off"); } catch { /* preview */ }
+          }),
+          App.demo ? null : prefRow("RigLab's own title bar", "Puts the window buttons in RigLab's top bar. Windows Snap (dragging to a screen edge) only works with the normal title bar. Restart RigLab to see it.", !!ui().titlebar, async (v) => {
+            ui().titlebar = v; await App.api.ui_set({ titlebar: v }); toast("Restart RigLab to switch title bars.");
+          })),
         h("div.card.mt", cardHead("How the status colours look in this theme", "info"), colourKey({ risk: true, label: "Show the colour and risk key" }),
           h("div.small.muted", { style: { marginTop: "8px" } }, "Theme palettes are used under the MIT licence. Credits are in Settings → About.")));
     };

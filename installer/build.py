@@ -133,6 +133,7 @@ def exe():
     say("  sale build: GPL fan-hub library left out" if commercial else "  test build: includes the GPL fan-hub library (not for sale builds)")
     p = run([sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", "--log-level", "WARN",
              "--windowed", "--uac-admin", "--name", "RigLab", "--icon", ico, "--version-file", vfile,
+             "--additional-hooks-dir", SRC / "installer" / "hooks",
              *(["--exclude-module", "liquidctl"] if commercial else []),
              "--distpath", DIST, "--workpath", WORK / "pyi", "--specpath", WORK,
              "--add-data", f"{SRC / 'riglab' / 'web'};riglab/web",

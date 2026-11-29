@@ -134,7 +134,9 @@ App.pages.overclock = {
     };
     box.replaceChildren(h("div.small.muted", { style: { padding: "10px 0 2px" } }, `Live on your ${st.gpu?.name || "card"} - nothing changes until you press Apply.`),
       ...keys.map(k => typeof caps[k].value === "boolean" ? gtToggle(k, caps[k], draft, upd) : caps[k].options ? gtSelect(k, caps[k], draft, upd) : gtSlider(k, caps[k], draft, upd)),
-      h("div.row", { style: { paddingTop: "10px" } }, applyBtn, infoBtn("gpu.tune"), h("button.btn.ghost", { onclick: async () => { if (!confirm("Reset the graphics card to stock?")) return; await App.api.gpu_tune_reset(); toast("Stock settings restored"); this.draw(); } }, "Reset card to stock")));
+      h("div.row.apply-row", { style: { paddingTop: "10px" } }, h("button.btn.ghost", { onclick: async () => {
+        if (!await modal({ title: "Reset the graphics card to stock?", body: h("p", "Your tuning is removed and the card goes back to its factory settings."), buttons: [{ label: "Cancel", value: false }, { label: "Reset to stock", value: true, cls: "primary" }] })) return;
+        await App.api.gpu_tune_reset(); toast("Stock settings restored"); this.draw(); } }, "Reset card to stock"), infoBtn("gpu.tune"), applyBtn));
     if (step.id.endsWith("power") && caps.power && caps.power.max !== caps.power.value) { draft.power = caps.power.max; box.querySelector("#gt-power") && this.fillQuick(box, "power", caps.power.max); }
     upd();
   },
@@ -190,7 +192,7 @@ App.pages.overclock = {
   drawJournal() {
     const j = this.st.journal;
     const ic = { applied: ["sliders", "info"], passed: ["check", "good"], failed: ["x", "bad"], crash: ["alert", "bad"], detected: ["info", "info"], reverted: ["undo", ""], note: ["info", ""] };
-    this.body.replaceChildren(h("div.card", cardHead("Journal", "clock", h("button.btn.sm", { onclick: async () => { const t = prompt("Add a note"); if (t) { await App.api.oc_note(t); this.refresh(); } } }, "+ Note")),
+    this.body.replaceChildren(h("div.card", cardHead("Journal", "clock", h("button.btn.sm", { onclick: async () => { const t = await askText("Add a note"); if (t) { await App.api.oc_note(t); this.refresh(); } } }, "+ Note")),
       h("div.sub", "Every change, test result, detected BIOS change and crash, newest first. Crash Center uses this to point at the change that caused a crash."),
       j.length ? h("div", j.map(e => h("div.check-item", { style: { gridTemplateColumns: "34px 1fr auto" } },
         h("div.st." + ((ic[e.kind] || ["", ""])[1] === "good" ? "ok" : (ic[e.kind] || ["", ""])[1] === "bad" ? "bad" : "na"), icon((ic[e.kind] || ["info"])[0])),

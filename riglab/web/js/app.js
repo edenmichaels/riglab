@@ -196,6 +196,11 @@ function go(id, opts = {}) {
   App.pageId = id;
   try { localStorage.setItem("riglab.page", id); } catch { /* storage may be off */ }
   const r = P.render(el);
+  if (r && typeof r.then === "function") {                // slow page: show grey placeholder cards until it's ready
+    const sk = h("div.skeleton-wrap", { "aria-hidden": "true" }, h("div.skeleton.sk-title"), h("div.skeleton.sk-card"), h("div.skeleton.sk-card.short"));
+    const t = setTimeout(() => { if (el.isConnected) el.append(sk); }, 120);      // fast pages never flash it
+    r.finally(() => { clearTimeout(t); sk.remove(); });
+  }
   const tip = typeof Tips !== "undefined" ? Tips.banner(id) : null;
   if (tip) el.prepend(tip);
   if (sectionOf(id) === "settings") el.prepend(settingsTabs(id));            // General | Themes | RigLab setup

@@ -110,6 +110,13 @@ class App:
 
     def _after_start(self):
         self._log_start()
+        try:                                         # scrubbed local crash copies; sent only if the user opted in
+            from .core import crashreport, licclient
+            ui = lambda: self.config.data.get("ui", {})  # noqa: E731
+            crashreport.install(lambda: bool(ui().get("crash_reports")),
+                                (lambda r: licclient._post("/v1/crash", r)) if licclient.SERVER else None)
+        except Exception:  # noqa: BLE001
+            pass
         try:                                         # an older RigLab may have left WinRing0 in its own folders
             from .core.config import vendor_dir
             from .core.pawnio import remove_winring0
@@ -124,8 +131,27 @@ class App:
         threading.Thread(target=self._lighting_start, name="Lighting", daemon=True).start()
         threading.Thread(target=self._startup_checks, name="StartupChecks", daemon=True).start()
         threading.Thread(target=self.api.autostart_first_run, name="Autostart", daemon=True).start()
+        threading.Thread(target=self._quiet_checks, name="QuietChecks", daemon=True).start()
         if "--weekly-check" in sys.argv:          # started by Task Scheduler only to run the check
             threading.Thread(target=lambda: self.weekly_check(quit_after=True), name="WeeklyCheck", daemon=True).start()
+
+    def _quiet_checks(self):
+        """Once a day: a subscription re-check (weekly, only if you have one) and - only if you turned it on - an
+        update check that shows a notification. Offline: nothing happens."""
+        time.sleep(90)                           # never slow down start-up
+        while not self._quitting:
+            try:
+                self.api.license_recheck_if_due()
+                if self.config.data.get("ui", {}).get("check_updates"):
+                    r = self.api.update_check(manual=False)
+                    if r.get("available"):
+                        self.notify("RigLab update", f"RigLab {r['version']} is ready. Open Settings → About to update.")
+            except Exception:  # noqa: BLE001
+                log.exception("quiet checks")
+            for _ in range(24 * 60):
+                if self._quitting:
+                    return
+                time.sleep(60)
 
     def weekly_check(self, quit_after: bool = False):
         """The weekly scheduled quick check: run it, then show the score as a Windows notification."""

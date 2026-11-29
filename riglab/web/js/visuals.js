@@ -104,11 +104,11 @@ const RigPreview = {
       s("mouse", svgEl("rect", { x: 206, y: 180, width: 16, height: 24, rx: 8, class: "rig-led" })));
     return svg;
   },
-  render() {
+  render(extra) {
     const svg = this.build();
     this.el = h("div.card.rig-card", { role: "button", tabIndex: 0, title: "Open Lighting", "aria-label": "Live lighting preview - open Lighting",
       onclick: () => go("lighting"), onkeydown: (e) => { if (e.key === "Enter") go("lighting"); } },
-      cardHead("Your rig, live", "light"), h("div.rig-stage", svg), this.cap = h("div.small.muted", "Checking your lights…"));
+      cardHead("Lighting", "light", h("span.small.muted", "live")), h("div.rig-stage", svg), this.cap = h("div.small.muted", "Checking your lights…"), extra || null);
     this.svg = svg;
     this.start();
     return this.el;
@@ -323,4 +323,24 @@ function healthSpark() {
       : h("div.small.muted", "Check back after a few days - each health check adds a point here."));
   })();
   return box;
+}
+
+/* One place for Save / Apply: a bar that sticks to the bottom-right of the page, so it's always in the same spot. */
+function applyBar(fn, label = "Save", ic = "check") {
+  const btn = h("button.btn.primary", { onclick: async () => {
+    btn.disabled = true; btn.classList.add("busy");
+    try { await fn(); celebrate("tick", label === "Save" ? "Saved" : "Applied"); } finally { btn.disabled = false; btn.classList.remove("busy"); }
+  } }, icon(ic), label);
+  return h("div.apply-bar", btn);
+}
+
+/* RigLab-styled replacements for the browser's confirm() and prompt() boxes */
+function askYes(question) {
+  return modal({ title: question, body: h("div"), buttons: [{ label: "Cancel", value: false }, { label: "Yes", value: true, cls: "primary" }] });
+}
+async function askText(question, start = "") {
+  const inp = h("input.inp", { value: start, "aria-label": question, style: { width: "100%" } });
+  setTimeout(() => inp.focus(), 50);
+  const ok = await modal({ title: question, body: inp, buttons: [{ label: "Cancel", value: false }, { label: "OK", value: true, cls: "primary" }] });
+  return ok ? inp.value : null;
 }

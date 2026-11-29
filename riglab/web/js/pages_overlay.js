@@ -156,8 +156,8 @@ App.pages.overlay = {
     this.applyBtn = h("button.btn.primary", { disabled: !dirty, "data-ov": "apply", onclick: async () => { await this.set(this.draft); this.draft = this.pick(this.ov); toast("Overlay updated"); this.drawLook(); } }, icon("check"), "Apply");
     this.lookBox.replaceChildren(cardHead("How it looks", "palette", h("span.small.muted", dirty ? "Not applied yet" : "This is what's on screen")),
       h("div.ov-look",
-        h("div", opts, h("div.row.mt", { style: { gap: "8px" } }, this.applyBtn,
-          h("button.btn", { disabled: !dirty, onclick: () => { this.draft = this.pick(this.ov); this.drawLook(); } }, "Undo changes"))),
+        h("div", opts, h("div.row.mt.apply-row", { style: { gap: "8px" } },
+          h("button.btn", { disabled: !dirty, onclick: () => { this.draft = this.pick(this.ov); this.drawLook(); } }, "Undo changes"), this.applyBtn)),
         h("div",
           h("div.row", { style: { gap: "8px", marginBottom: "8px" } }, h("span.small.muted", "Preview on a"),
             seg([["dark", "dark game"], ["light", "light game"]], this.bg, (v) => { this.bg = v; this.drawLook(); })),

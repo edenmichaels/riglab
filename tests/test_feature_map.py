@@ -111,7 +111,7 @@ def test_undo_uses_the_standard_icon_with_tooltip():
     icons = ALL["icons.js"]
     assert '"undo": "<path d=\\"M9 14 4 9l5-5\\" />' in icons and "Lucide" in icons        # Lucide undo-2
     assert "Undo last change" in ALL["app.js"]
-    assert "Lucide" in ALL["pages_system.js"] and "ISC licence" in ALL["pages_system.js"]
+    assert "Lucide" in ALL["credits.js"] and "ISC" in ALL["credits.js"] and "creditsList" in ALL["pages_system.js"]
 
 
 def test_every_dial_is_the_shared_gauge():
