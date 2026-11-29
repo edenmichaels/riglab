@@ -1549,6 +1549,13 @@ class Api:
         webbrowser.open(url)
         return True
 
+    # ------------------------------------------------------------------ what this PC supports
+    def capabilities(self):
+        """Per tool: can it work on this PC? Tools that can't still open (to explain why) but are marked
+        "Not supported on your PC" on the Tools grid, in plain words."""
+        return capabilities_for(self._hub.latest.sensors.values(), sys.platform == "win32", self._hub.status,
+                                self._light.devices() if hasattr(self._light, "devices") else None)
+
     # ------------------------------------------------------------------ updates, diagnostics, feedback, privacy
     def update_check(self, manual=True):
         r = self._upd.check(manual=bool(manual))
@@ -1730,6 +1737,29 @@ SETTING_NAMES = {"alerts": "too-hot warnings", "logging": "logging", "openrgb": 
 THEME_IDS = ("dark", "light", "system", "dracula", "nord", "catppuccin", "gruvbox", "solarized", "tokyo", "onedark", "contrast")
 ACCENTS = ("theme", "cyan", "violet", "emerald", "amber", "crimson", "ocean", "mono")
 TEXT_SCALES = (0.8, 1, 1.25, 1.5)
+
+
+def capabilities_for(sensors, windows: bool, status: dict, light_devices=None) -> dict:
+    sensors = list(sensors)
+    types = {getattr(x, "hw_type", "") for x in sensors}
+    gpu = any(t.startswith("Gpu") for t in types)
+    fans = any(getattr(x, "controllable", False) for x in sensors)
+    no = lambda why: {"ok": False, "why": why}  # noqa: E731
+    yes = {"ok": True, "why": ""}
+    sensors_ok = bool(sensors)
+    out = {
+        "gputune": yes if gpu else no("No graphics card RigLab can tune was found (it needs an NVIDIA, AMD or Intel Arc card)."),
+        "gpu_power": yes if gpu else no("No graphics card was found."),
+        "fans": yes if fans else no("RigLab can't control any fans on this PC - your motherboard may not allow it. "
+                                    "You can still see fan speeds."),
+        "fan_manual": yes if fans else no("RigLab can't control any fans on this PC."),
+        "overlay": yes if windows else no("The in-game overlay needs Windows 10 or 11."),
+        "crashes": yes if windows else no("Crash checks need Windows."),
+        "sensors": yes if sensors_ok else no("No sensors were found yet - open RigLab setup to fix the sensor reader."),
+    }
+    if light_devices is not None and not light_devices:
+        out["lighting"] = no("No RGB lights were found on this PC.")
+    return out
 
 
 SUPPORT_EMAIL = "support@riglab.app"      # change to your real support address (docs/LAUNCH-GUIDE.md)

@@ -31,16 +31,11 @@ def make_icon(size: int = 64):
     return img
 
 
-def window_size(screen=None) -> tuple[int, int]:
-    """Opening size: 1380 x 880 on big screens, otherwise 90% of the screen (a 1366 x 768 laptop gets 1229 x 691),
-    never smaller than the 960 x 640 minimum. The layout reflows down to that size."""
+def _first_screen():
     try:
-        if screen is None:
-            screen = webview.screens[0]
-        sw, sh = int(screen.width), int(screen.height)
-    except Exception:  # noqa: BLE001 - no screen info: the old default
-        return 1380, 880
-    return max(960, min(1380, int(sw * 0.9))), max(640, min(880, int(sh * 0.9)))
+        return webview.screens[0]
+    except Exception:  # noqa: BLE001
+        return None
 
 
 class App:
@@ -90,7 +85,8 @@ class App:
 
     # ------------------------------------------------------------------ run
     def run(self):
-        w, hgt = window_size()
+        from .core.winsize import window_size
+        w, hgt = window_size(_first_screen())
         self.frameless = bool(self.config.data.get("ui", {}).get("titlebar"))    # custom title bar (off by default)
         self.window = webview.create_window(
             APP_NAME, str(WEB / "index.html"), js_api=self.api, width=w, height=hgt, min_size=(960, 640),

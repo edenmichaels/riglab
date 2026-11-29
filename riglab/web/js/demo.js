@@ -125,7 +125,7 @@ class DemoApi {
     return v.toFixed(1) + " " + d.unit;
   }
   // ------------------------------------------------------------ api
-  async info() { const ui = this.uiCfg ||= this._uiLoad(); return { ui, view: ui.view || "simple", lights: window.EXPLAIN_DATA ? window.EXPLAIN_DATA.lights : {}, version: "3.12.0", admin: true, platform: "win32", demo: true, status: this.status() }; }
+  async info() { const ui = this.uiCfg ||= this._uiLoad(); return { ui, view: ui.view || "simple", lights: window.EXPLAIN_DATA ? window.EXPLAIN_DATA.lights : {}, version: "3.13.0", admin: true, platform: "win32", demo: true, status: this.status() }; }
   status() { return { "LibreHardwareMonitor": "active", "liquidctl (fan hubs / AIOs)": "active", "NVIDIA NVML": "active", psutil: "active" }; }
   async snapshot() {
     this.sample(0);
@@ -760,6 +760,20 @@ class DemoApi {
     const now = Date.now() / 1000, pts = [[now - 26 * 86400, 71], [now - 19 * 86400, 76], [now - 12 * 86400, 78], [now - 5 * 86400, 84], [now - 3600, 86]];
     return { days: 30, checks: 5, changes: 7, undone: 1, freed: "3.4 GB", freed_bytes: 3.4e9, enough: true, score: 86, score_change: 15, points: pts, state: "good",
       lines: ["Health score 86/100 (up 15)", "7 changes made, 1 undone", "3.4 GB cleaned up"] };
+  }
+  async capabilities() { return { gputune: { ok: true, why: "" }, fans: { ok: true, why: "" }, overlay: { ok: true, why: "" } }; }
+  async update_check() { return { available: true, version: "3.14.0", notes: "Quieter fan curves and a faster health check. (Preview - nothing is downloaded.)", msg: "RigLab 3.14.0 is ready to download." }; }
+  async update_later() { return { ok: true, msg: "OK - RigLab will remind you in a week. You can update any time in Settings → About." }; }
+  async update_download() { this._upd = Date.now(); return this.update_status(); }
+  async update_status() { const k = this._upd ? Math.min(1, (Date.now() - this._upd) / 3000) : 0; return { busy: !!this._upd && k < 1, progress: k, msg: k < 1 ? "Downloading…" : "Ready to install. RigLab will close, update, and open again.", ready: k >= 1, version: "3.14.0", notes: "" }; }
+  async update_install() { return { ok: false, msg: "Preview mode - nothing to install." }; }
+  async diagnostics_copy() { return { ok: true, text: "RigLab 3.13.0 (preview)\nWindows: Windows-11-10.0.26100\nAdmin: True\nCPU: AMD Ryzen 7 7800X3D\nGPU: NVIDIA GeForce RTX 4070 SUPER" }; }
+  async feedback_send(text) { return (text || "").trim().length < 3 ? { ok: false, error: "Type a few words first." } : { ok: true, msg: "Thanks! (Preview - nothing was sent.)" }; }
+  async privacy_list() {
+    return [["Internet speed test", "When you click Start on Speed Test", "Test data only", "speed.cloudflare.com"],
+      ["Licence activation, trial, restore, re-check", "When you click a Plan & licence button, and a weekly re-check if you have a subscription", "Your key or email, a one-way PC code, the PC's name", "RigLab licence server"],
+      ["Update check", "Only if you turn it on, or click Check now", "Nothing about you", "github.com"],
+      ["Crash reports", "Only if you turn them on", "Version, Windows version and the error - no names", "RigLab licence server"]].map(([what, when, sent, where]) => ({ what, when, sent, where }));
   }
   async win_minimize() { return true; }
   async win_maximize() { return true; }

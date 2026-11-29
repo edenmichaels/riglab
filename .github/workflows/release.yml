@@ -16,7 +16,6 @@ jobs:
     env:
       CI: "true"
       PYTHONUTF8: "1"
-      HAS_CERT: ${{ secrets.WINDOWS_CERT_PFX_BASE64 != '' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -47,24 +46,35 @@ jobs:
             choco install innosetup --no-progress -y
           }
 
+      # Code signing runs only once a certificate is added (see docs/CODE-SIGNING.md). Either:
+      #   secrets WINDOWS_CERT_PFX_BASE64 + WINDOWS_CERT_PASSWORD (a .pfx file), or
+      #   secret SIGN_COMMAND (a cloud-signing command with {file} in it, e.g. SSL.com eSigner CodeSignTool)
+      # build.py then signs RigLab.exe, the installer and the uninstaller. Unsigned builds still work.
+      # Repository variable RIGLAB_COMMERCIAL=1 makes a sale build (leaves out the GPL fan-hub library).
       - name: Build installer
-        run: python installer/build.py
-
-      # Code signing: runs only once a certificate is added as repository secrets
-      # (WINDOWS_CERT_PFX_BASE64 and WINDOWS_CERT_PASSWORD). Unsigned builds still work.
-      - name: Sign installer
-        if: env.HAS_CERT == 'true'
         env:
           CERT: ${{ secrets.WINDOWS_CERT_PFX_BASE64 }}
-          CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
+          SIGN_PFX_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
+          SIGN_COMMAND: ${{ secrets.SIGN_COMMAND }}
+          RIGLAB_COMMERCIAL: ${{ vars.RIGLAB_COMMERCIAL }}
         shell: pwsh
         run: |
-          $pfx = Join-Path $env:RUNNER_TEMP "cert.pfx"
-          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:CERT))
-          $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName | Select-Object -Last 1
-          & $signtool.FullName sign /f $pfx /p $env:CERT_PASSWORD /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 (Get-ChildItem Installer\RigLab-Setup-*.exe).FullName
+          if ($env:CERT) {
+            $pfx = Join-Path $env:RUNNER_TEMP "cert.pfx"
+            [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:CERT))
+            $env:SIGN_PFX = $pfx
+          }
+          python installer/build.py
           if ($LASTEXITCODE -ne 0) { exit 1 }
-          Remove-Item $pfx
+          if ($env:SIGN_PFX) { Remove-Item $env:SIGN_PFX }
+
+      # Signed update information for RigLab's "Check for updates" (only when the update key secret exists)
+      - name: Update manifest
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+        if: env.UPDATE_SIGNING_KEY != ''
+        shell: bash
+        run: python tools/make_update_manifest.py Installer/RigLab-Setup-*.exe
 
       - name: Checksum
         shell: pwsh
@@ -89,7 +99,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: RigLab-Setup-${{ steps.ver.outputs.version }}
-          path: Installer/RigLab-Setup-*
+          path: |
+            Installer/RigLab-Setup-*
+            Installer/update.json
 
       - name: Publish draft release
         if: github.ref_type == 'tag'
@@ -99,8 +111,10 @@ jobs:
         # if the release was already made on github.com (e.g. "Draft a new release" with a new tag), just attach
         # the installer to it; otherwise make a draft release with it
         run: |
+          files=(Installer/RigLab-Setup-*)
+          [ -f Installer/update.json ] && files+=(Installer/update.json)
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" Installer/RigLab-Setup-* --clobber
+            gh release upload "$GITHUB_REF_NAME" "${files[@]}" --clobber
           else
-            gh release create "$GITHUB_REF_NAME" Installer/RigLab-Setup-* --draft --generate-notes --title "RigLab ${{ steps.ver.outputs.version }}"
+            gh release create "$GITHUB_REF_NAME" "${files[@]}" --draft --generate-notes --title "RigLab ${{ steps.ver.outputs.version }}"
           fi

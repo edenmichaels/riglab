@@ -70,6 +70,7 @@ Filename: "taskkill.exe"; Parameters: "/F /IM RigLab.exe"; Flags: runhidden; Run
 Filename: "taskkill.exe"; Parameters: "/F /IM PresentMon.exe"; Flags: runhidden; RunOnceId: "KillPresentMon"
 Filename: "schtasks.exe"; Parameters: "/Delete /F /TN ""RigLab"""; Flags: runhidden; RunOnceId: "DelTask"
 Filename: "schtasks.exe"; Parameters: "/Delete /F /TN ""RigLab\Start RigLab"""; Flags: runhidden; RunOnceId: "DelTask2"
+Filename: "schtasks.exe"; Parameters: "/Delete /F /TN ""RigLab\Weekly health check"""; Flags: runhidden; RunOnceId: "DelTask3"
 
 [UninstallDelete]
 ; everything RigLab put in its program folder (tools, logs, caches) - nothing is left behind

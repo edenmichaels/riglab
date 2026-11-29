@@ -1,0 +1,19 @@
+# Cloudflare Worker for RigLab licences. Free plan is enough to start (100,000 requests a day).
+name = "riglab-licences"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "riglab-licences"
+database_id = "PASTE-THE-ID-FROM-wrangler-d1-create"
+
+[vars]
+# Stripe Price IDs (Stripe Dashboard → Product catalogue → your price → copy "price_..."). Test-mode ones first.
+PRICE_PRO_MONTH = "price_TEST_PRO_MONTH"
+PRICE_PRO_YEAR = "price_TEST_PRO_YEAR"
+PRICE_LIFETIME = "price_TEST_LIFETIME"
+DEVICE_LIMIT = "3"
+TRIAL_DAYS = "14"
+FROM_EMAIL = "RigLab <licences@your-domain.com>"
+SITE_URL = "https://your-domain.com"

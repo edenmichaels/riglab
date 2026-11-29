@@ -131,13 +131,14 @@ const Pins = {
 
 function toolTile(f, { onPin } = {}) {
   const S = isSimple(), adv = S && f.simple.link, t = f.tile;
-  const pinned = Pins.has(f.id);
+  const pinned = Pins.has(f.id), cap = (App.caps || {})[f.id];
   const star = h("button.tile-star" + (pinned ? ".on" : ""), { title: pinned ? "Remove from Home" : "Add to Home", "aria-pressed": pinned,
     "aria-label": (pinned ? "Unpin " : "Pin ") + t.short + (pinned ? " from Home" : " to Home"),
     onclick: async (e) => { e.stopPropagation(); if (await Pins.toggle(f.id)) { if (onPin) onPin(); else star.replaceWith(toolTile(f).querySelector(".tile-star")); } } }, icon("star"));
   return h("div.tile" + (adv ? ".tile-adv" : ""), { role: "button", tabIndex: 0, "data-tool": f.id, title: adv ? "An advanced feature - opens in Advanced view" : t.desc,
     onclick: () => openFeature(f), onkeydown: (e) => { if (e.key === "Enter") openFeature(f); } },
     star, h("div.tile-icon", icon(t.icon)), h("div.tile-name", t.short), h("div.tile-desc", t.desc),
+    cap && !cap.ok ? h("div.tile-na", { title: cap.why }, dot("none"), " Not supported on your PC") : null,
     adv ? h("div.tile-adv-tag", "Advanced view →") : null);
 }
 
@@ -175,6 +176,7 @@ App.pages.tools = {
       if (!parts.length) parts.push(emptyState("search", `No tools match "${q}".`, "Try a shorter word, like fan, clean or speed."));
       this.grid.replaceChildren(...parts);
     };
+    if (!App.caps) App.api.capabilities().then(c => { App.caps = c || {}; if (document.body.contains(el)) draw(); }).catch(() => { App.caps = {}; });
     this.grid = h("div");
     el.append(h("div.row.wrap.tools-bar", { style: { gap: "12px", alignItems: "center" } }, chips, search), this.grid);
     draw();

@@ -15,7 +15,7 @@ INTERNET_USES = [
     ("Frame-time tool (PresentMon)", "When you start a GPU validation run that needs it", "A normal download request",
      "api.github.com, github.com"),
     ("Graphics driver check", "When you open Graphics Tuning setup", "Your graphics card model, to look up its driver",
-     "nvidia.com / amd.com / intel.com"),
+     "nvidia.com / geforce.com / amd.com / intel.com"),
     ("Crash analysis symbols", "When you click Analyse on a crash", "Names of Windows files in the crash (no personal data)",
      "msdl.microsoft.com"),
     ("Tool installs via winget", "Only when you click an Install button", "A normal winget install", "Microsoft's winget"),

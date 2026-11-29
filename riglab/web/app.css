@@ -931,3 +931,4 @@ html.reduce-motion *, html.reduce-motion *::before, html.reduce-motion *::after 
 html.reduce-motion .skeleton { animation: none; }
 .home-light-inline { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 10px; cursor: default; }
 .rig-svg { max-height: 170px; }
+.tile-na { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 4px; margin-top: 2px; }

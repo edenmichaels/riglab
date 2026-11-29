@@ -147,6 +147,9 @@ def exe():
         fail("PyInstaller couldn't build RigLab.exe:\n" + tail)
     if VENDOR.exists():
         shutil.copytree(VENDOR, DIST / "RigLab" / "vendor", dirs_exist_ok=True)
+    lic = SRC / "docs" / "THIRD-PARTY-LICENCES.md"       # the licence audit ships next to RigLab.exe
+    if lic.exists():
+        shutil.copy2(lic, DIST / "RigLab" / lic.name)
     if signing():
         sign(app)                                  # RigLab.exe signed before it goes into the installer
     size = sum(f.stat().st_size for f in (DIST / "RigLab").rglob("*") if f.is_file()) / 2**20
@@ -221,7 +224,7 @@ def installer(ver):
         if signing():
             c = sign_cmd("$f")
             c = c if isinstance(c, str) else " ".join(f'"{x}"' if " " in x else x for x in c)
-            signarg = [f"/Sriglab={c.replace(chr(34) + '$f' + chr(34), '$f')}", "/DSign=1"]
+            signarg = [f"/Sriglab={c.replace(chr(34), '$q')}", "/DSign=1"]      # Inno: $f = the file, $q = a quote
         p = run([iscc, "/Qp", *signarg, f"/DAppVer={ver}", f"/DDistDir={DIST / 'RigLab'}", f"/DSrcDir={SRC}", f"/O{tmp_out}",
                  SRC / "installer" / "riglab.iss"])
         if p.returncode == 0 and built.exists():

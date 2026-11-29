@@ -121,7 +121,9 @@ const RigPreview = {
     for (const [part, ts] of RIG_PARTS) this.svg.querySelectorAll(`[data-part="${part}"]`).forEach(e => e.classList.toggle("dim", !ts.some(t => types.has(t))));
     if (this.cap) {
       const st = (L && L.state) || {};
-      this.cap.textContent = !L || !(L.devices || []).length ? "No RGB devices found yet - click to set up lighting."
+      if (L && L.status === "starting") this.lastFetch -= 3000;                       // still looking: ask again in 2 s
+      this.cap.textContent = L && L.status === "starting" ? "Looking for your lights…"
+        : !L || !(L.devices || []).length ? "No RGB devices found yet - click to set up lighting."
         : `${st.effect || "Lighting"} on ${L.devices.length} device${L.devices.length === 1 ? "" : "s"}. Click to change it.`;
     }
   },
@@ -137,9 +139,9 @@ const RigPreview = {
       const els = this.svg.querySelectorAll(`[data-part="${part}"]`);
       els.forEach((e, i) => {
         const c = cols[Math.floor((i / Math.max(1, els.length)) * cols.length)] || [0, 0, 0];
-        const css = `rgb(${c.map(v => Math.round(v)).join(",")})`;
-        e.style.setProperty("--led", css);
-        if (!e.classList.contains("dim")) { avg[0] += c[0]; avg[1] += c[1]; avg[2] += c[2]; n++; }
+        if (e.classList.contains("dim")) { e.style.removeProperty("--led"); return; }     // not found on this PC: grey
+        e.style.setProperty("--led", `rgb(${c.map(v => Math.round(v)).join(",")})`);
+        avg[0] += c[0]; avg[1] += c[1]; avg[2] += c[2]; n++;
       });
     }
     this.colours = n ? avg.map(v => v / n) : [];
@@ -207,7 +209,8 @@ const AccentFollow = {
     target = readableOn(target, bg);
     this.cur = this.cur ? this.cur.map((v, i) => v + (target[i] - v) * (reduceMotion() ? 1 : 0.12)) : target;
     const c = this.cur.map(Math.round), st = document.documentElement.style;
-    st.setProperty("--accent", `rgb(${c})`); st.setProperty("--accent-2", `rgb(${c})`); st.setProperty("--accent-rgb", c.join(", "));
+    const hex = "#" + c.map(v => v.toString(16).padStart(2, "0")).join("");     // hex: charts add alpha like hex + "55"
+    st.setProperty("--accent", hex); st.setProperty("--accent-2", hex); st.setProperty("--accent-rgb", c.join(", "));
     st.setProperty("--on-accent", luminance(c) > 0.35 ? "#061018" : "#ffffff");
   },
 };
