@@ -137,6 +137,7 @@ def exe():
              *(["--exclude-module", "liquidctl"] if commercial else []),
              "--distpath", DIST, "--workpath", WORK / "pyi", "--specpath", WORK,
              "--add-data", f"{SRC / 'riglab' / 'web'};riglab/web",
+             "--add-data", f"{SRC / 'riglab' / 'tiers.json'};riglab",       # the Free / Pro split
              "--collect-submodules", "riglab",
              "--collect-all", "pythonnet", "--collect-all", "clr_loader", "--collect-all", "webview", *gpl,
              "--hidden-import", "hid", "--hidden-import", "pynvml", "--hidden-import", "pystray._win32",

@@ -45,8 +45,32 @@ PLAN_FREE, PLAN_TRIAL, PLAN_SUB, PLAN_LIFETIME = "free", "trial", "subscription"
 
 # ----------------------------------------------------------------------------- features
 # The Free / Pro split lives in ONE file: riglab/tiers.json (plain JSON, so it's easy to read and change).
+# If the file is ever missing or damaged, RigLab still starts with this built-in copy (never a crash).
+_FALLBACK_TIERS = {
+    "grace_days": 21, "device_limit": 3, "trial_days": 14,
+    "always_free": {k: k for k in ("monitor", "alerts", "sysinfo", "health", "reset_stock", "stop", "fans_manual",
+                                   "restore_point", "undo")},
+    "free": {k: k for k in ("fan_curves", "lighting_static", "stress", "bench", "crash_scan", "net", "cleanup")},
+    "free_limits": {"fan_curves": 1, "stress_minutes": 10},
+    "pro": {k: k for k in ("gpu_tune", "oc_validate", "stress_unlimited", "bench_history", "lighting_fx",
+                           "fan_curves_unlimited", "overlay", "logging", "crash_analyze", "tweaks", "accent_lighting",
+                           "monthly_summary")},
+    "prices_aud": {"pro_month": 4.99, "pro_year": 39.99, "lifetime": 89.0},
+}
+
+
+def _tiers_path() -> Path:
+    return Path(__file__).resolve().parent.parent / "tiers.json"
+
+
 def _load_tiers() -> dict:
-    return json.loads((Path(__file__).resolve().parent.parent / "tiers.json").read_text(encoding="utf-8"))
+    try:
+        t = json.loads(_tiers_path().read_text(encoding="utf-8"))
+        if all(k in t for k in ("always_free", "free", "pro", "free_limits")):
+            return t
+    except (OSError, ValueError):
+        pass
+    return _FALLBACK_TIERS
 
 
 TIERS = _load_tiers()

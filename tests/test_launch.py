@@ -192,3 +192,17 @@ def test_safety_stays_free_even_when_licence_expired():
     t0 = time.time()
     e = lic.evaluate("garbage.token", now=t0, public_keys=["AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="])
     assert e.plan == "free" and all(e.has(k) for k in lic.SAFETY) and not e.has("gpu_tune")
+
+
+def test_installer_packs_every_non_code_file_riglab_reads():
+    """3.13.0 crashed on start because tiers.json wasn't packed into the installer."""
+    build = (ROOT / "installer" / "build.py").read_text(encoding="utf-8")
+    for f in (ROOT / "riglab").rglob("*"):
+        if f.is_file() and f.suffix not in (".py", ".pyc") and "web" not in f.relative_to(ROOT / "riglab").parts:
+            assert f"'{f.name}'" in build, f"{f.name} must be added with --add-data in installer/build.py"
+
+
+def test_missing_tiers_file_still_starts(monkeypatch, tmp_path):
+    monkeypatch.setattr(lic, "_tiers_path", lambda: tmp_path / "nope.json")
+    t = lic._load_tiers()
+    assert set(t["pro"]) == lic.PRO and set(t["always_free"]) == lic.ALWAYS_FREE   # fallback matches the real file
