@@ -1,5 +1,23 @@
-RigLab 3.14.0
+RigLab 3.15.0
 =============
+
+NEW IN 3.15.0
+  A new Home page
+  - Three open areas instead of lots of little boxes: a welcome area on the left, lighting on the right and your
+    favourites along the bottom. On a narrow window the lighting moves under the welcome area.
+  - "Good morning / afternoon / evening" with your first name (from Windows - change it in Settings > General).
+  - Under the health dial: how your PC is doing and the one thing to look at (with Fix it or View), the
+    processor temperature, how busy your PC is and free space in plain words, when it was last checked, the mode
+    you're using (change it in one click) and this month's summary.
+  - Favourites: as many as you like. Drag to reorder, right-click or x to remove, + to add. Scrolls sideways when
+    full. The same list as the stars in Tools.
+  A 3D model of your PC
+  - The lighting area shows a 3D model built from what RigLab finds in your PC: tower or laptop, case size, how
+    big the graphics card is, liquid or air cooler, fans, memory sticks, and your RGB keyboard and speakers. It
+    plays your real lighting effect live. Drag to turn it, scroll to zoom; it drifts back after a few seconds.
+  - It stops completely when RigLab is minimised, you're on another page or a game is full screen. If your PC
+    can't show 3D (or Reduce animations is on) you get the 2D picture instead. Settings > Themes > Lighting preview:
+    3D, 2D or Off.
 
 NEW IN 3.14.0
   - One installer, nothing else to download yourself: RigLab now brings its own lighting service (OpenRGB 1.1,

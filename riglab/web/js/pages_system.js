@@ -227,7 +227,13 @@ function displayCard(c) {
   const box = h("div.card#display", { "data-anchor": "display" });
   const draw = () => {
     const cur = Theme.cur;
+    const nameIn = h("input.inp", { value: (App.info.ui || {}).display_name || "", maxLength: 30, "aria-label": "Your name for the greeting",
+      placeholder: HomeLogic.cleanName(App.info.windows_name) || "Your name",
+      onchange: async (e) => { (App.info.ui ||= {}).display_name = e.target.value; await App.api.ui_set({ display_name: e.target.value });
+        toast(HomeLogic.greeting(new Date(), e.target.value, App.info.windows_name)); } });
     box.replaceChildren(cardHead("Display", "monitor"), viewRow(),
+      h("div.opt", { "data-anchor": "name" }, h("div", h("div.t", "Your name"),
+        h("div.d", "Home says hello with this. Leave it empty to use your Windows account's first name.")), nameIn),
       h("div.opt", h("div", h("div.t", "Text size"), h("div.d", "Makes all text, buttons and cards bigger or smaller. Also on the Aa button at the top.")),
         h("div.seg", TEXT_SIZES.map(([v, l]) => h("button" + (+cur.text_scale === v ? ".on" : ""), { "aria-pressed": +cur.text_scale === v,
           onclick: () => { ui.text_scale = v; Theme.set({ text_scale: v }); draw(); } }, l)))),

@@ -932,3 +932,94 @@ html.reduce-motion .skeleton { animation: none; }
 .home-light-inline { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 10px; cursor: default; }
 .rig-svg { max-height: 170px; }
 .tile-na { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 4px; margin-top: 2px; }
+
+/* ====================================================================== 3.15 Home: open areas, no box-in-box
+   Areas are told apart by soft shading and spacing, not outlines. 12-column-style grid with even gaps. */
+.home-wrap { container-type: inline-size; }
+.home3 { display: grid; gap: 22px; grid-template-columns: minmax(0, 1.45fr) minmax(300px, 1fr);
+  grid-template-areas: "welcome lighting" "dock dock"; grid-template-rows: 1fr auto;
+  min-height: calc(100vh - 140px); }
+.home-welcome { grid-area: welcome; display: flex; flex-direction: column; gap: 22px; padding: 26px 28px;
+  border-radius: calc(var(--radius) + 4px); background: linear-gradient(160deg, rgba(var(--accent-rgb), .07), transparent 55%), var(--panel); }
+.home-lighting { grid-area: lighting; display: flex; flex-direction: column; gap: 14px; padding: 22px 22px 20px;
+  border-radius: calc(var(--radius) + 4px); background: var(--panel); min-width: 0; }
+.home-dock-wrap { grid-area: dock; min-width: 0; }
+.home-hello { font-size: 30px; font-weight: 700; margin: 0; letter-spacing: -.01em; line-height: 1.2; }
+.home-health { display: flex; align-items: center; gap: 30px; flex-wrap: wrap; }
+.home-health .hdial-wrap { flex: none; }
+.home-health .hdial-say { max-width: 230px; }
+.home-health-side { flex: 1; min-width: 260px; display: flex; flex-direction: column; gap: 18px; }
+.home-issue { display: grid; gap: 10px; }
+.home-line { display: flex; align-items: center; gap: 10px; font-size: 16px; line-height: 1.45; background: none; border: 0; color: inherit;
+  font-family: inherit; text-align: left; padding: 0; }
+.home-line svg { width: 16px; height: 16px; flex: none; color: var(--muted); }
+.home-top { padding: 10px 12px; border-radius: 10px; background: var(--panel-2); font-size: 15px; }
+.home-top > span { flex: 1; }
+.home-facts { display: grid; gap: 2px; }
+.home-fact { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 9px 4px;
+  border-top: 1px solid color-mix(in srgb, var(--line) 55%, transparent); font-size: 15px; }
+.home-fact:first-child { border-top: 0; }
+.home-fact-ic { color: var(--accent); display: grid; place-items: center; } .home-fact-ic svg { width: 18px; height: 18px; }
+.home-fact-l { color: var(--muted); } .home-fact-v { font-weight: 600; display: inline-flex; align-items: center; gap: 6px; text-align: right; }
+.home-mode { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; padding-top: 4px; }
+.home-mode-now { display: inline-flex; align-items: center; gap: 8px; font-size: 16px; } .home-mode-now svg { width: 18px; height: 18px; color: var(--accent); }
+.home-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.home-month-line { cursor: pointer; padding: 10px 12px; border-radius: 10px; width: 100%; font-size: 15px; }
+.home-month-line:hover { background: var(--panel-2); } .home-month-line > span:nth-child(2) { flex: 1; }
+.home-more { margin-top: auto; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding-top: 6px; }
+.home-sec-title { display: flex; align-items: center; gap: 8px; font-weight: 650; font-size: 16px; }
+.home-sec-title svg { width: 18px; height: 18px; color: var(--accent); }
+.home-sec-title .small { margin-left: 8px; }
+.home-preview { position: relative; flex: 1; min-height: 260px; border-radius: 12px; overflow: hidden;
+  background: radial-gradient(120% 90% at 50% 100%, rgba(var(--accent-rgb), .10), transparent 60%), var(--bg-2); }
+.home-preview[hidden] { display: none; }
+.rig3d-stage { position: absolute; inset: 0; cursor: grab; } .rig3d-stage:active { cursor: grabbing; }
+.rig3d-stage canvas { display: block; }
+.rig2d-stage { position: absolute; inset: 0; display: grid; place-items: center; cursor: pointer; padding: 12px; }
+.rig2d-stage .rig-svg { max-height: 100%; }
+.home-preview-why { position: absolute; left: 12px; right: 12px; bottom: 8px; text-align: center; }
+.home-light-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.home-eff-name { font-weight: 650; font-size: 17px; }
+.home-effects { display: flex; flex-wrap: wrap; gap: 8px; }
+.home-demo-pc { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding-top: 4px; border-top: 1px dashed var(--line); }
+.home-demo-pc .chip { padding: 4px 10px; font-size: 12px; }
+
+/* favourites dock: a taskbar-like strip that scrolls sideways when full */
+.home-dock { display: grid; gap: 10px; padding: 14px 16px 12px; border-radius: calc(var(--radius) + 4px); background: var(--panel); }
+.dock-body { position: relative; display: flex; align-items: center; min-width: 0; }
+.dock-track { display: flex; gap: 10px; overflow-x: auto; scroll-behavior: smooth; scrollbar-width: none; padding: 4px 2px; flex: 1; min-width: 0; }
+.dock-track::-webkit-scrollbar { display: none; }
+.dock-item { position: relative; flex: none; border-radius: 12px; transition: transform .15s var(--ease), opacity .15s; }
+.dock-item.dragging { opacity: .4; } .dock-item.drop { transform: translateX(6px); box-shadow: -3px 0 0 var(--accent); }
+.dock-open { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 96px; padding: 12px 6px 10px; border-radius: 12px;
+  background: var(--panel-2); border: 0; color: var(--text); font: inherit; cursor: pointer; transition: background .15s, transform .15s var(--ease); }
+.dock-open:hover { background: var(--panel-3); transform: translateY(-2px); }
+.dock-ic { width: 38px; height: 38px; border-radius: 10px; display: grid; place-items: center; background: rgba(var(--accent-rgb), .14); color: var(--accent); }
+.dock-ic svg { width: 20px; height: 20px; }
+.dock-name { font-size: 13px; line-height: 1.2; text-align: center; max-width: 88px; overflow-wrap: anywhere; }
+.dock-x { position: absolute; top: 4px; right: 4px; width: 22px; height: 22px; border-radius: 50%; border: 0; display: grid; place-items: center;
+  background: var(--panel-3); color: var(--muted); cursor: pointer; opacity: 0; transition: opacity .15s; }
+.dock-x svg { width: 12px; height: 12px; }
+.dock-item:hover .dock-x, .dock-item:focus-within .dock-x { opacity: 1; } .dock-x:hover { color: var(--text); background: var(--bad); }
+.dock-add { flex: none; width: 96px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; border-radius: 12px;
+  border: 1.5px dashed var(--line-2); background: none; color: var(--muted); font: inherit; font-size: 13px; cursor: pointer; }
+.dock-add svg { width: 20px; height: 20px; } .dock-add:hover { color: var(--text); border-color: var(--accent); }
+.dock-arrow { position: absolute; z-index: 2; top: 50%; transform: translateY(-50%); width: 30px; height: 30px; border-radius: 50%; border: 0;
+  background: var(--panel-3); color: var(--text); display: none; place-items: center; cursor: pointer; box-shadow: var(--shadow); }
+.dock-arrow svg { width: 16px; height: 16px; } .dock-arrow.left { left: -4px; } .dock-arrow.right { right: -4px; }
+.home-dock.more-left .dock-arrow.left, .home-dock.more-right .dock-arrow.right { display: grid; }
+.home-dock.more-left .dock-track { mask-image: linear-gradient(to right, transparent 0, #000 48px); }
+.home-dock.more-right .dock-track { mask-image: linear-gradient(to left, transparent 0, #000 48px); }
+.home-dock.more-left.more-right .dock-track { mask-image: linear-gradient(to right, transparent 0, #000 48px, #000 calc(100% - 48px), transparent 100%); }
+
+/* glass style: the areas become frosted instead of solid */
+html.glass .home-welcome, html.glass .home-lighting, html.glass .home-dock {
+  background: color-mix(in srgb, var(--panel) 68%, transparent); backdrop-filter: blur(14px) saturate(1.2); }
+
+/* narrow windows: lighting goes under the welcome area */
+@container (max-width: 860px) {
+  .home3 { grid-template-columns: minmax(0, 1fr); grid-template-areas: "welcome" "lighting" "dock"; grid-template-rows: auto; min-height: 0; }
+  .home-preview { min-height: 300px; }
+}
+@container (max-width: 520px) { .home-welcome { padding: 20px; } .home-hello { font-size: 24px; } .home-health { gap: 16px; } }
+.dock-track { align-items: stretch; } .dock-item { display: flex; } .dock-open { justify-content: flex-start; min-height: 96px; }

@@ -39,6 +39,20 @@ def sample(seconds=60):
     return cpu, ram
 
 
+def gpu_percent(pids, seconds=10) -> float | None:
+    """Windows' own GPU counters (Task Manager uses the same ones): 3D engine use by RigLab's processes."""
+    import subprocess
+    want = "|".join(f"pid_{p}_" for p in pids)
+    ps = ("$s = Get-Counter '\\GPU Engine(*engtype_3D)\\Utilization Percentage' -SampleInterval 1 -MaxSamples "
+          f"{seconds}; $s.CounterSamples | Where-Object {{ $_.InstanceName -match '{want}' }} | "
+          "Measure-Object -Property CookedValue -Sum | ForEach-Object { $_.Sum }")
+    try:
+        out = subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True, text=True, timeout=seconds + 30).stdout
+        return round(float(out.strip() or 0) / seconds, 2)
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def main():
     if "--attach" not in sys.argv:
         t0 = time.time()
@@ -50,13 +64,16 @@ def main():
         start = time.time() - t0
         print(f"start-up (window created): {start:.1f} s  {'PASS' if start <= BUDGET['startup_s'] else 'FAIL'} (budget {BUDGET['startup_s']} s)")
         time.sleep(20)
-    input("Leave RigLab on its Home page, then press Enter (measures 60 s)...")
+    input("Leave RigLab on its Home page (3D lighting preview showing), then press Enter (measures 60 s)...")
+    pids = [p.pid for p in riglab_tree()]
     cpu, ram = sample()
+    print(f"GPU use with Home open (3D preview): {gpu_percent(pids)} %  (budget: under 3 %)")
     print(f"idle CPU, window shown: {cpu:.2f} %  {'PASS' if cpu <= BUDGET['idle_cpu_shown'] else 'FAIL'}   RAM {ram:.0f} MB  "
           f"{'PASS' if ram <= BUDGET['ram_mb'] else 'FAIL'}")
     input("Now MINIMISE RigLab, then press Enter (measures 60 s)...")
     cpu, _ = sample()
-    print(f"idle CPU, minimised: {cpu:.2f} %  {'PASS' if cpu <= BUDGET['idle_cpu_min'] else 'FAIL'}")
+    print(f"idle CPU, minimised: {cpu:.2f} %  {'PASS' if cpu <= BUDGET['idle_cpu_min'] else 'FAIL'}   "
+          f"GPU: {gpu_percent([p.pid for p in riglab_tree()])} %  (budget: 0)")
     print("Overlay impact: run a game benchmark twice (overlay off, then on) and compare average FPS - budget: under 1%.")
 
 
