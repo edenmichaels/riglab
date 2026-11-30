@@ -1,0 +1,28 @@
+# Fetches the official three.js build from npm and commits it to this branch (tools/vendor/three/).
+# Runs when tools/vendor/three.version changes. tools/make_three_js.py then makes riglab/web/js/vendor/three.js.
+name: Vendor three.js
+on:
+  push:
+    paths: [tools/vendor/three.version]
+permissions:
+  contents: write
+jobs:
+  vendor:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch three.js from npm
+        run: |
+          v=$(cat tools/vendor/three.version)
+          cd /tmp && npm pack "three@$v" && tar xzf three-*.tgz
+          mkdir -p "$GITHUB_WORKSPACE/tools/vendor/three"
+          cp package/build/three.module.min.js package/LICENSE package/package.json "$GITHUB_WORKSPACE/tools/vendor/three/"
+          [ -f package/build/three.core.min.js ] && cp package/build/three.core.min.js "$GITHUB_WORKSPACE/tools/vendor/three/" || true
+          cd "$GITHUB_WORKSPACE" && sha256sum tools/vendor/three/* > tools/vendor/three/SHA256SUMS
+      - name: Commit
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add tools/vendor/three
+          git commit -m "Vendor three.js $(cat tools/vendor/three.version) (official npm build, MIT)" || echo "nothing to commit"
+          git push
