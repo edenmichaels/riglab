@@ -1,6 +1,6 @@
 """RGB control through the OpenRGB SDK server.
 
-OpenRGB (openrgb.org) already speaks to hundreds of RGB devices - motherboards, RAM, GPUs,
+OpenRGB already speaks to hundreds of RGB devices - motherboards, RAM, GPUs,
 fans/hubs, keyboards, mice, strips. Run it with the SDK server enabled and RigLab drives it.
 Effects (breathing, rainbow, temperature-reactive...) are animated here, so they work on any
 device OpenRGB can set to direct/custom mode.

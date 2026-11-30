@@ -76,6 +76,14 @@ jobs:
         shell: bash
         run: python tools/make_update_manifest.py Installer/RigLab-Setup-*.exe
 
+      # GPL: the exact source of the OpenRGB build that ships inside RigLab goes out with every release
+      - name: OpenRGB source (for its GPL licence)
+        shell: bash
+        run: |
+          src=$(python -c "from riglab.core import bundled as B; print(B.OPENRGB_SOURCE)")
+          ver=$(python -c "from riglab.core import bundled as B; print(B.OPENRGB_VERSION)")
+          curl -fsSL "$src" -o "Installer/OpenRGB-$ver-source.tar.gz" || echo "::warning::OpenRGB source download failed"
+
       - name: Checksum
         shell: pwsh
         run: |
@@ -102,6 +110,7 @@ jobs:
           path: |
             Installer/RigLab-Setup-*
             Installer/update.json
+            Installer/OpenRGB-*-source.tar.gz
 
       - name: Publish draft release
         if: github.ref_type == 'tag'
@@ -113,6 +122,7 @@ jobs:
         run: |
           files=(Installer/RigLab-Setup-*)
           [ -f Installer/update.json ] && files+=(Installer/update.json)
+          for f in Installer/OpenRGB-*-source.tar.gz; do [ -f "$f" ] && files+=("$f"); done
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
             gh release upload "$GITHUB_REF_NAME" "${files[@]}" --clobber
           else

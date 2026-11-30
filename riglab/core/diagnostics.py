@@ -3,9 +3,8 @@ from __future__ import annotations
 
 import subprocess
 import sys
-import webbrowser
 
-from .tweaks import CREATE_NO_WINDOW, is_admin
+from .tweaks import is_admin
 
 IS_WIN = sys.platform == "win32"
 
@@ -55,10 +54,10 @@ def check(hub, rgb) -> list[dict]:
                 "install_dotnet", "Install .NET")
 
     pawn = pawnio_installed()
-    add("pawnio", "PawnIO driver", pawn,
-        "Installed." if pawn else "Needed for CPU temperature/power, motherboard sensors and motherboard fan "
-                                  "control. LibreHardwareMonitor can't read these without it.",
-        None if pawn else "install_pawnio", "Install PawnIO")
+    add("pawnio", "Sensor driver (PawnIO)", pawn,
+        "Installed." if pawn else "Needed for CPU temperatures and power, motherboard sensors and fan control. "
+                                  "Some anti-cheat systems (e.g. FACEIT) may flag it.",
+        None if pawn else "install_pawnio", "Install the sensor driver")
 
     has = lambda pred: any(pred(x) for x in s)  # noqa: E731
     cpu_t = has(lambda x: x.hw_type == "Cpu" and x.kind == "Temperature" and x.value is not None)
@@ -95,9 +94,10 @@ def check(hub, rgb) -> list[dict]:
     if rgb.client:
         add("openrgb", "Lighting service", True, f"Running - {len(rgb.devices)} RGB devices, {rgb.stats.get('leds', 0)} LEDs streaming.")
     elif rgb.host.status == "missing":
-        add("openrgb", "Lighting service", False, "RigLab drives RGB through OpenRGB's device drivers, and OpenRGB "
-            "wasn't found. Use Download OpenRGB below, or point RigLab to OpenRGB.exe on the Lighting page.",
-            "open_openrgb", "Download OpenRGB")
+        add("openrgb", "Lighting service", False, "The lighting service that comes with RigLab is missing. "
+            "Reinstall RigLab to put it back - your settings are kept.", None, None)
+    elif rgb.host.status == "user_openrgb":
+        add("openrgb", "Lighting service", None, rgb.host.error, "connect_openrgb", "Try again")
     else:
         add("openrgb", "Lighting service", None, (rgb.host.error or rgb.msg or "Starting…"), "connect_openrgb", "Restart")
     return items
@@ -107,13 +107,10 @@ def fix(action: str, hub) -> str:
     if action == "restart_admin":
         return "restart_admin"  # handled by the app (needs to relaunch itself)
     if action == "install_pawnio":
-        r = subprocess.run(["winget", "install", "--id", "namazso.PawnIO", "-e", "--accept-source-agreements",
-                            "--accept-package-agreements"], capture_output=True, text=True,
-                           creationflags=CREATE_NO_WINDOW)
-        if r.returncode != 0:
-            webbrowser.open("https://pawnio.eu")
-            return "Opened pawnio.eu - install it, then restart RigLab."
-        return "PawnIO installed. Restart RigLab (or your PC if it asks)."
+        from .pawnio import Installer
+        inst = Installer()
+        inst.run()
+        return inst.state["msg"]
     if action == "install_dotnet":
         # visible console so any prompts can be answered
         subprocess.Popen(["cmd", "/c", "start", "Install .NET", "cmd", "/k",
@@ -129,7 +126,4 @@ def fix(action: str, hub) -> str:
             hub.active.remove(hub.liquid)
         ok = hub._start_backend(hub.liquid)
         return "Found hub(s)." if ok else hub.liquid.error or "Nothing found."
-    if action == "open_openrgb":
-        webbrowser.open("https://openrgb.org")
-        return "Opened openrgb.org"
     return "Unknown action"

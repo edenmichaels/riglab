@@ -112,7 +112,8 @@ def test_every_web_address_in_the_code_is_on_the_internet_list():
     for p in (ROOT / "riglab" / "core").glob("*.py"):
         for host in re.findall(r"https?://([a-z0-9.-]+)", p.read_text(encoding="utf-8")):
             hosts.add(host)
-    allowed_unlisted = {"github.com", "www.python.org", "timestamp.digicert.com"}
+    # codeberg.org: only used when building the installer (OpenRGB download, licence and source links)
+    allowed_unlisted = {"github.com", "www.python.org", "timestamp.digicert.com", "codeberg.org"}
     missing = [h for h in hosts if h not in allowed_unlisted and not any(part in listed for part in (h, h.removeprefix("www."),
                ".".join(h.split(".")[-2:])))]
     assert not missing, missing
@@ -120,7 +121,7 @@ def test_every_web_address_in_the_code_is_on_the_internet_list():
 
 def test_credits_list_matches_the_licence_audit():
     credits = re.findall(r'name: "([^"]+)"', (JS / "credits.js").read_text(encoding="utf-8"))
-    doc = (ROOT / "docs" / "THIRD-PARTY-LICENCES.md").read_text(encoding="utf-8")
+    doc = (ROOT / "docs" / "THIRD-PARTY.md").read_text(encoding="utf-8")
     for n in credits:
         assert n.split(" (")[0] in doc, n
     assert "liquidctl" in doc and "RIGLAB_COMMERCIAL" in doc and "pystray" in doc

@@ -22,7 +22,7 @@ from .core import license as lic, licclient
 from .core.config import APP_VERSION, app_dir
 from .core.fans import PRESETS
 from .core import fx, gpuresults, gpusetup, gputune, ledmap, overlay, presentmon
-from .core.lighting import ORDERS, PORT
+from .core.lighting import ORDERS
 from .core.rgb import CORSAIR_LED_COUNTS, EFFECTS
 from .core.stress import StressTest
 
@@ -68,7 +68,8 @@ class Api:
         return {"version": APP_VERSION, "admin": tweaks.is_admin(), "platform": sys.platform,
                 "status": dict(self._hub.status), "demo": False, "ui": self._cfg.data.get("ui", {}),
                 "view": self._cfg.data.get("ui", {}).get("view", "simple"), "lights": explain.lights(self._cfg.data.get("alerts")),
-                "frameless": bool(getattr(self._app, "frameless", False))}
+                "frameless": bool(getattr(self._app, "frameless", False)),
+                "sensor_driver": __import__("riglab.core.pawnio", fromlist=["x"]).installed()}
 
     # ------------------------------------------------------------------ custom title bar buttons
     def win_minimize(self):
@@ -642,7 +643,9 @@ class Api:
                 "error": h.error, "stats": dict(e.stats), "devices": devs, "state": e.L["state"],
                 "effects": [x for x in EFFECTS if x != "Off"] + ledmap.SPATIAL_EFFECTS + list(fx.EFFECTS) + ["Off"],
                 "palettes": list(fx.PALETTES),
-                "fan_types": CORSAIR_LED_COUNTS, "orders": list(ORDERS), "exe": h.exe(), "port": PORT,
+                "fan_types": CORSAIR_LED_COUNTS, "orders": list(ORDERS), "exe": h.exe(), "port": h.port,
+                "own_drivers": bool(e.L.get("own_drivers")), "user_openrgb": h.using_user_copy,
+                "native_supported": __import__("riglab.core.devices", fromlist=["x"]).supported_list(),
                 "setup": [{"key": d["key"], "zone": z["name"]} for d in devs for z in d["zones"] if z.get("unconfirmed")],
                 "boot": boot_words(getattr(self._app, "lightwatch", None)),
                 "last_effect": e.L.get("last_effect") or "Rainbow sweep"}
@@ -659,6 +662,7 @@ class Api:
         e.paused = False
         e.client = None
         e.host.stop()
+        e.host.reset_crashes()
         e.start()
         return True
 
@@ -672,66 +676,14 @@ class Api:
             self.light_connect()
         return bool(on)
 
-    def light_pick_exe(self):
-        path = self._app.pick_file("OpenRGB (OpenRGB.exe)")
-        if path:
-            self._cfg["openrgb"]["exe"] = path
-            self._cfg.save()
-            self.light_connect()
+    def light_own_drivers(self, on):
+        """RigLab's own clean-room USB drivers (experimental, off by default). Restarts lighting to switch over."""
+        self._light.L["own_drivers"] = bool(on)
+        self._cfg.save()
+        self._log("lighting", ("Turned on" if on else "Turned off") + " RigLab's own device drivers (experimental)",
+                  before={"own_drivers": not on}, after={"own_drivers": bool(on)})
+        self.light_connect()
         return self.light_state()
-
-    def light_set(self, state):
-        before = dict(self._light.L["state"])
-        if (state or {}).get("effect") == "Off" and before.get("effect") not in (None, "Off"):
-            self._light.L["last_effect"] = before.get("effect")     # so "Lights on" on Home brings it back
-        self._light.set_state(**state)
-        after = dict(self._light.L["state"])
-        if after != before:
-            self._log("lighting", f"Lights: {after.get('effect', 'changed')}", before={"state": before}, after={"state": after}, merge="lighting")
-        return True
-
-    def light_device(self, key, settings):
-        ds = self._light.dev_settings(key)
-        before = {k: ds.get(k) for k in settings}
-        self._light.set_device(key, **settings)
-        if before != {k: ds.get(k) for k in settings}:
-            self._log("light_device", f"Lights: {key} settings", before={"key": key, "settings": before}, after={"key": key, "settings": settings},
-                      merge="light_device:" + key)
-        return self.light_state()
-
-    def light_zone(self, key, zone, size=None, per=None, empty=None):
-        self._light.set_zone(key, zone, size, per, empty)
-        self._light.set_test(key, zone, None)
-        return self.light_state()
-
-    def light_test(self, key, zone, spec=None):
-        self._light.set_test(key, zone, spec)
-        return True
-
-    def light_identify(self, key, zone=None):
-        """Light one device (or one zone) white for 3 s, everything else stays on the effect."""
-        e = self._light
-        d = next((x for x in e.device_list() if x["key"] == key), None)
-        if not d:
-            return False
-        zs = [z for z in d["zones"] if zone is None or z["name"] == zone]
-        for z in zs:
-            e.set_test(key, z["name"], {"kind": "solid", "size": z["leds"]})
-
-        def clear():
-            time.sleep(3)
-            for z in zs:
-                e.set_test(key, z["name"], None)
-        threading.Thread(target=clear, daemon=True).start()
-        return True
-
-    def startup_log(self):
-        """Advanced view -> RigLab setup: what RigLab did at start-up and in the background (lighting scans,
-        wake from sleep, devices plugged in), newest first."""
-        ev = getattr(self._app, "events", None)
-        if ev is None:
-            return {"items": [], "text": "Nothing logged yet."}
-        return {"items": ev.items(200), "text": ev.text(200)}
 
     def light_rescan(self):
         """Rescan button: a real fresh hardware scan (restarts RigLab's lighting service), then reapply the effect."""
@@ -760,21 +712,13 @@ class Api:
         self._cfg.save()
         return True
 
-    def light_fix_openrgb(self):
-        """Repair your normal OpenRGB's settings (undo what RigLab 2.2 changed)."""
-        from .core.corsair_direct import restore_openrgb_settings, set_openrgb_detector
-        exe = self._light.host.exe()
-        if restore_openrgb_settings(exe):
-            return "Restored your original OpenRGB settings."
-        set_openrgb_detector("Corsair Lighting Node Pro", True, exe)
-        return "Re-enabled the Corsair Lighting Node detector in your OpenRGB settings."
-
     def light_report(self):
         e = self._light
         lines = [f"RigLab {APP_VERSION} lighting report",
-                 f"Service: {e.host.status} {e.host.error or ''} | exe={e.host.exe()} | port {PORT} | config {e.host.config_dir}",
+                 f"Service: {e.host.status} {e.host.error or ''} | exe={e.host.exe()} | port {e.host.port} | "
+                 f"user's own OpenRGB in use={e.host.using_user_copy} | restarts={e.host.restarts} | config {e.host.config_dir}",
                  f"Stream: {e.stats} | paused={e.paused} | msg={e.msg}",
-                 f"Native USB: {[(n.name, n.info.get('product_id'), 'open' if n.h else 'closed', n.writes) for n in e.native]} "
+                 f"Own drivers ({'on' if e.L.get('own_drivers') else 'off'}): {[(n.name, n.status()) for n in e.native]} "
                  f"error={e.native_error}",
                  f"State: {e.L['state']}", f"liquidctl skipped: {getattr(self._hub.liquid, 'skipped', [])}"]
         try:
@@ -1548,6 +1492,31 @@ class Api:
     def open_url(self, url):
         webbrowser.open(url)
         return True
+
+    # ------------------------------------------------------------------ sensor driver (PawnIO)
+    def pawnio_status(self):
+        from .core import pawnio
+        inst = getattr(self, "_pawn", None)
+        return {"installed": pawnio.installed(), "by_riglab": pawnio.installed_by_riglab(),
+                "progress": dict(inst.state) if inst else None}
+
+    def pawnio_install(self):
+        """'Install the sensor driver' buttons (Settings and the 'Needs the sensor driver' cards)."""
+        from .core import pawnio
+        self._pawn = getattr(self, "_pawn", None) or pawnio.Installer()
+        st = self._pawn.start()
+        self._log("driver", "Installing the sensor driver (PawnIO)", undo=False)
+        return dict(st)
+
+    def pawnio_remove(self):
+        """Settings: remove the sensor driver. Only offered if RigLab installed it (other apps may need it)."""
+        from .core import pawnio
+        if not pawnio.installed_by_riglab():
+            return {"busy": False, "ok": False, "msg": "Another app installed the sensor driver, so RigLab leaves it alone."}
+        self._pawn = getattr(self, "_pawn", None) or pawnio.Installer()
+        st = self._pawn.start(remove=True)
+        self._log("driver", "Removing the sensor driver (PawnIO)", undo=False)
+        return dict(st)
 
     # ------------------------------------------------------------------ what this PC supports
     def capabilities(self):

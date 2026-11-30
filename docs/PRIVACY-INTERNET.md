@@ -8,8 +8,7 @@ The same list is in the app: **Settings → General → About → What uses the 
 |---|---|---|---|
 | Internet speed test | When you click Start on Speed Test | Test data only | speed.cloudflare.com, ping to 1.1.1.1 |
 | Sensor reader download (LibreHardwareMonitor) | When you click Install in RigLab setup, if it's missing | A normal download request | api.github.com, github.com, nightly.link |
-| Lighting service download (OpenRGB) | When you click Download on the Lighting page | A normal download request | openrgb.org |
-| PawnIO driver | When you click Install PawnIO | A normal winget install | Microsoft winget / pawnio.eu |
+| Sensor driver (PawnIO) | While RigLab installs (if ticked) or when you click Install the sensor driver - only if its installer isn't already in RigLab's folder | A normal download request | github.com (PawnIO's official releases) |
 | Frame-time tool (PresentMon) | When a GPU validation run needs it | A normal download request | api.github.com, github.com |
 | Graphics driver check | When you open Graphics Tuning setup | Your graphics card model | nvidia.com / geforce.com / amd.com / intel.com |
 | Crash analysis symbols | When you click Analyse on a crash | Names of Windows files in the crash | msdl.microsoft.com |
@@ -20,3 +19,6 @@ The same list is in the app: **Settings → General → About → What uses the 
 | Crash reports | Only if "Send crash reports" is on (off by default) | Version, Windows version, the error (names removed) | RigLab licence server |
 | Send feedback | When you click Send | Your message (+ diagnostic info only if ticked) | RigLab licence server or your email app |
 | Health check online tests | When a check needs Windows Update or Defender | Windows asks Microsoft as usual | Microsoft |
+
+The lighting service (OpenRGB) that comes with RigLab only listens on 127.0.0.1 (this PC). The RigLab installer
+adds a Windows Firewall rule that blocks any other computer from reaching it, so it never asks for network access.

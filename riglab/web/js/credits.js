@@ -1,5 +1,5 @@
 /* Every third-party part of RigLab and its licence (Settings → About → Credits). Single source for the screen;
-   docs/THIRD-PARTY-LICENCES.md has the full audit and tests/test_launch.py checks the two lists match.
+   docs/THIRD-PARTY.md has the full audit and tests/test_launch.py checks the two lists match.
    how: "bundled" = inside the installer, "separate" = its own program RigLab starts, "download" = only fetched
    when you click Install, "build" = only used to make the installer. */
 window.CREDITS = [
@@ -16,8 +16,10 @@ window.CREDITS = [
   { name: "cryptography", licence: "Apache-2.0 OR BSD-3-Clause", how: "bundled", url: "https://cryptography.io" },
   { name: "Python", licence: "PSF-2.0", how: "bundled", url: "https://www.python.org" },
   { name: "LibreHardwareMonitor", licence: "MPL-2.0", how: "bundled", url: "https://github.com/LibreHardwareMonitor/LibreHardwareMonitor", note: "unchanged files; source at the link" },
-  { name: "OpenRGB", licence: "GPL-2.0", how: "separate", url: "https://openrgb.org", note: "its own program, talked to over its network port; source at the link" },
-  { name: "PawnIO", licence: "PawnIO's own licence", how: "download", url: "https://pawnio.eu", note: "installed by its own signed installer, not bundled" },
+  { name: "OpenRGB 1.1", licence: "GPL-2.0", how: "separate", url: "https://codeberg.org/OpenRGB/OpenRGB/src/tag/release_1.1",
+    note: "the official unmodified build, included in its own folder and run as a separate program that RigLab talks to over 127.0.0.1. Its exact source code is at the link and attached to every RigLab release" },
+  { name: "PawnIO (sensor driver)", licence: "GPL-2.0 (driver) / LGPL-2.1 (modules); installer terms not stated", how: "download", url: "https://pawnio.eu",
+    note: "installed by its own official signed installer while RigLab installs, if you tick it" },
   { name: "PresentMon", licence: "MIT", how: "download", url: "https://github.com/GameTechDev/PresentMon" },
   { name: "Lucide icons", licence: "ISC", how: "bundled", url: "https://lucide.dev" },
   { name: "Inter font", licence: "SIL Open Font Licence 1.1", how: "bundled", url: "https://rsms.me/inter/" },

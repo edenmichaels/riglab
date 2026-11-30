@@ -202,15 +202,10 @@ class App:
         self.boot_info = {"first_since_boot": first, "time": time.time()}
 
     def _lighting_start(self):
-        """One-time repair of the user's own OpenRGB settings (RigLab 2.2 disabled a detector there), start
-        RigLab's private lighting service + stream, then make sure every remembered device is there (retrying for
+        """Start RigLab's private lighting service + stream, then make sure every remembered device is there (retrying for
         about two minutes) and keep watching for devices plugged in and the PC waking from sleep."""
         L = self.light.L
         if not L.get("migrated_v3"):
-            try:
-                self.api.light_fix_openrgb()
-            except Exception:  # noqa: BLE001
-                log.exception("OpenRGB settings repair failed")
             self.config.data["corsair_direct"] = False
             L["migrated_v3"] = True
             self.config.save()

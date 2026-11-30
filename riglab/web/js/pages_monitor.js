@@ -142,6 +142,8 @@ App.pages.dashboard = {
       this.alerts = h("div");
       el.append(this.alerts);
       this.showAlerts();
+      const nd = needsDriver("CPU temperatures and motherboard sensors");
+      if (nd) el.append(h("div", { style: { marginBottom: "16px" } }, nd));
       el.append(healthTop());
       this.lightsBox = h("div");
       this.overall = h("div.row", { style: { gap: "12px" } });
@@ -295,6 +297,8 @@ App.pages.sensors = {
   render(el) {
     const logBtn = h("button.btn", { onclick: async () => { const r = await App.api.log_toggle(); logBtn.lastChild.textContent = r.active ? "Stop logging" : "Log to CSV"; toast(r.active ? "Logging to " + r.path : "Saved " + r.path); } }, icon("download"), h("span", "Log to CSV"));
     el.append(pageHead("Sensors", "Every reading your hardware reports. Click a row to graph it.", h("span.act", logBtn, infoBtn("log.csv"))));
+    const nd = needsDriver("CPU, motherboard and fan sensors");
+    if (nd) el.append(h("div", { style: { marginBottom: "14px" } }, nd));
     el.append(h("div.row.wrap", { style: { marginBottom: "14px" } },
       h("div.search", { style: { maxWidth: "340px" } }, icon("search"), h("input", { type: "text", placeholder: "Search sensors… (e.g. core, nvme, fan)", value: this.q, oninput: (e) => { this.q = e.target.value.toLowerCase(); this.draw(); } })),
       h("div.chips", KIND_FILTERS.map(([l, k]) => h("div.chip" + (this.kind === k ? ".on" : ""), { onclick: (e) => { this.kind = k; $$(".chips .chip", el).forEach(c => c.classList.remove("on")); e.target.classList.add("on"); this.draw(); } }, l)))));

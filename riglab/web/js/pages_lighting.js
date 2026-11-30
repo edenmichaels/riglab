@@ -182,20 +182,19 @@ App.pages.lighting = {
   },
   renderNotRunning(st) {
     this.notRunMsg = h("div.muted", st.msg || st.error || "Starting…");
-    const missing = st.status === "missing";
-    const starting = st.status === "starting" || (!st.error && st.status !== "paused" && !missing);
+    const missing = st.status === "missing", mine = st.status === "user_openrgb";
+    const starting = st.status === "starting" || (!st.error && st.status !== "paused" && !missing && !mine);
     this.body.replaceChildren(h("div.card", { style: { maxWidth: "820px" } },
-      cardHead(missing ? "Device drivers not found" : st.status === "paused" ? "Lighting is paused" : "Starting the lighting service", "light"),
+      cardHead(missing ? "The lighting service is missing" : mine ? "Your own OpenRGB is open" : st.status === "paused" ? "Lighting is paused" : "Starting the lighting service", "light"),
       h("div.row", { style: { marginBottom: "14px" } }, starting ? h("div.spinner") : null, this.notRunMsg),
       h("div.small.muted", { style: { lineHeight: "1.8", marginBottom: "16px" } },
-        missing ? ["RigLab drives your RGB hardware with OpenRGB's device drivers, running privately in the background (own settings, own port ", st.port, ") - you never need to open OpenRGB. Install it with the button below, or point RigLab to an existing OpenRGB.exe."]
+        missing ? "RigLab's lighting service comes with RigLab, but its files aren't there. Reinstall RigLab to put it back - your settings are kept."
+          : mine ? "Two programs can't control the same lights. Close OpenRGB and RigLab takes over by itself within a few seconds - or, in OpenRGB, open the SDK Server tab and press Start Server so RigLab can use it."
           : st.status === "paused" ? "RigLab has handed your RGB devices back so another program can use them."
-          : ["RigLab runs its own private copy of the RGB drivers and closes any other OpenRGB window (two programs can't drive the same LEDs). ", h("br"),
-             "The first start can take 10-30 seconds while every device is detected. Close iCUE, Armoury Crate, RGB Fusion and SignalRGB - they fight over the same hardware."]),
+          : ["RigLab runs its lighting service hidden in the background - you never need to open it. ", h("br"),
+             "The first start can take 10-30 seconds while every device is found. Close iCUE, Armoury Crate, RGB Fusion and SignalRGB - they fight over the same hardware."]),
       h("div.row.wrap",
-        h("button.btn.primary", { onclick: async () => { await App.api.light_connect(); toast("Starting…"); this.load(); } }, icon("link"), st.status === "paused" ? "Resume" : "Restart service"),
-        h("button.btn", { onclick: async () => { this.st = await App.api.light_pick_exe(); this.load(); } }, icon("folder"), "Find OpenRGB.exe…"),
-        h("button.btn" + (missing ? "" : ".ghost"), { onclick: () => App.api.open_url("https://openrgb.org") }, icon("download"), "Download OpenRGB"),
+        h("button.btn.primary", { onclick: async () => { await App.api.light_connect(); toast("Starting…"); this.load(); } }, icon("refresh"), st.status === "paused" ? "Resume" : mine ? "Try again" : "Restart lighting"),
         h("button.btn.ghost", { onclick: () => this.copyReport() }, icon("info"), "Copy report"))));
   },
   renderNoDevices() {
@@ -278,7 +277,7 @@ App.pages.lighting = {
       return h("div.card" + (this.focus === d.key ? ".sel" : ""), { style: { padding: "16px" } },
         h("div.row", h("div.icon-badge", icon(DEV_ICONS[d.type] || "light")),
           h("div", { style: { flex: 1, minWidth: 0 } }, h("h3", { style: { margin: 0 } }, d.name), h("div.small.muted", `${d.type}${d.vendor ? " · " + d.vendor : ""} · ${d.leds} LEDs · ${d.zones.length} zone${d.zones.length === 1 ? "" : "s"}${d.wireless ? " · wireless (≤10 updates/s)" : ""}`),
-            d.native ? h("span.pill.good", { style: { marginTop: "4px", display: "inline-block" } }, "Direct USB - RigLab's own driver") : null),
+            d.native ? h("span.pill.good", { style: { marginTop: "4px", display: "inline-block" } }, "RigLab's own driver (experimental)") : null),
           switchEl(s.enabled, v => set("enabled", v))),
         h("div", { style: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: "12px", marginTop: "14px" } },
           h("label.small.muted", "Brightness", sliderRow("", 5, 100, Math.round(s.brightness * 100), 1, "%", v => { clearTimeout(this.bt); this.bt = setTimeout(() => set("brightness", v / 100), 150); })),
@@ -299,9 +298,8 @@ App.pages.lighting = {
     return h("div.stack", { style: { gap: "14px" } },
       h("div.card", { style: { padding: "14px 16px" } }, h("div.row.wrap",
         h("div.small.muted", { style: { flex: 1, minWidth: "260px", lineHeight: "1.7" } }, "RigLab found these devices automatically and streams every LED on them. If something looks wrong - wrong LED count, swapped colours, an effect running backwards - fix it here. Changes apply instantly."),
-        h("button.btn.sm", { onclick: async () => { const r = await App.api.light_fix_openrgb(); toast(r); } }, icon("undo"), "Repair my OpenRGB settings"),
         h("button.btn.sm.ghost", { onclick: async () => { const p = st.status !== "paused"; await App.api.light_pause(p); toast(p ? "Lighting paused - devices released" : "Resuming…"); this.load(); } }, icon("power"), "Release devices"))),
-      ...st.devices.map(card));
+      ...st.devices.map(card), ownDriversCard(st, async (v) => { this.st = await App.api.light_own_drivers(v); this.load(); }));
   },
   wizardView() {
     const w = this.wiz, st = this.st;
@@ -448,3 +446,12 @@ App.pages.lighting = {
   },
   leave() { cancelAnimationFrame(this.raf); clearInterval(this.poll); if (this.wiz) App.api.light_test(this.wiz.key, this.wiz.zone, null); },
 };
+
+/* RigLab's own clean-room USB drivers: off by default; everything else always goes through the lighting service */
+function ownDriversCard(st, set) {
+  return h("div.card", { style: { padding: "14px 16px" } },
+    h("div.opt", h("div", h("div.t", "Use RigLab's own drivers (experimental)"),
+      h("div.d", "For a few devices RigLab can talk to the hardware itself instead of through the lighting service. Leave this off unless you're testing.")),
+      switchEl(!!st.own_drivers, set)),
+    h("div.small.muted.mt", (st.native_supported || []).map(x => h("div", "• " + x.name + " - " + x.state))));
+}

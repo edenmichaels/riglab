@@ -8,10 +8,9 @@ INTERNET_USES = [
      "speed.cloudflare.com, ping to 1.1.1.1"),
     ("Sensor reader download (LibreHardwareMonitor)", "When you click Install in RigLab setup, if it's missing",
      "A normal download request", "api.github.com, github.com, nightly.link"),
-    ("Lighting service download (OpenRGB)", "When you click Download on the Lighting page", "A normal download request",
-     "openrgb.org"),
-    ("PawnIO driver (sensors and fans)", "When you click Install PawnIO in RigLab setup", "A normal winget install",
-     "winget (Microsoft) / pawnio.eu"),
+    ("Sensor driver (PawnIO)", "While RigLab installs (if ticked), or when you click Install the sensor driver - "
+     "only if its installer isn't already in RigLab's folder", "A normal download request",
+     "github.com (PawnIO's official releases)"),
     ("Frame-time tool (PresentMon)", "When you start a GPU validation run that needs it", "A normal download request",
      "api.github.com, github.com"),
     ("Graphics driver check", "When you open Graphics Tuning setup", "Your graphics card model, to look up its driver",

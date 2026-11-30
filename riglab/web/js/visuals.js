@@ -347,3 +347,26 @@ async function askText(question, start = "") {
   const ok = await modal({ title: question, body: inp, buttons: [{ label: "Cancel", value: false }, { label: "OK", value: true, cls: "primary" }] });
   return ok ? inp.value : null;
 }
+
+/* ------------------------------------------------------------------ "Needs the sensor driver"
+   Shown on cards that can't work without PawnIO (CPU temperatures, motherboard sensors, fan control). One click
+   installs it; RigLab keeps working without it. */
+function needsDriver(what = "CPU temperatures, motherboard sensors and fan control") {
+  if (App.info.sensor_driver !== false) return null;
+  const msg = h("div.small.muted", `${what} need the sensor driver (PawnIO). Everything else works without it.`);
+  const btn = h("button.btn.sm.primary", { onclick: async () => {
+    btn.disabled = true;
+    let st = await App.api.pawnio_install();
+    while (st && st.busy) {
+      msg.textContent = st.msg;
+      await new Promise(r => setTimeout(r, 800));
+      st = ((await App.api.pawnio_status()) || {}).progress;
+    }
+    msg.textContent = (st && st.msg) || "";
+    if (st && st.ok) { App.info.sensor_driver = true; btn.remove(); toast(st.msg); } else { btn.disabled = false; toast((st && st.msg) || "Couldn't install it", true); }
+  } }, icon("download"), "Install the sensor driver");
+  return h("div.card.needs-driver", { role: "status" },
+    h("div.row", { style: { gap: "12px", alignItems: "center", flexWrap: "wrap" } },
+      h("span.pill.warn", "Needs the sensor driver"), h("div", { style: { flex: 1, minWidth: "220px" } }, msg),
+      btn, infoBtn("pawnio")));
+}

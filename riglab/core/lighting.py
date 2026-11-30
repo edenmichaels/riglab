@@ -1,8 +1,8 @@
 """RigLab lighting v3: one engine, every LED, one data stream.
 
-  ManagedOpenRGB   RigLab runs its *own* headless OpenRGB (hardware layer) with a private settings folder and
-                   port, so nothing outside RigLab can change or break it. Any other OpenRGB copy is closed
-                   first because two programs can't drive the same devices.
+  ManagedOpenRGB   RigLab runs its *own* copy of the official OpenRGB, hidden, as a local server (127.0.0.1,
+                   port 6743, private settings folder). RigLab only talks to it over the OpenRGB SDK network
+                   protocol. A user's own OpenRGB is never closed: RigLab uses it or waits for it.
   LightingEngine   Discovers every device and zone, keeps per-device settings (enabled, LED counts, fan type,
                    brightness, colour order, direction), builds the LED map, and streams every LED of every
                    device from a single clock at 30 fps, so all lights move in unison.
@@ -23,7 +23,6 @@ from .config import app_dir, vendor_dir
 
 log = logging.getLogger(__name__)
 NOWIN = 0x08000000 if sys.platform == "win32" else 0
-PORT = 6743                     # RigLab's private OpenRGB (normal OpenRGB uses 6742)
 WIRELESS_HINTS = ("lightspeed", "wireless")
 PROVISIONAL = 48                # LEDs assumed on an unconfigured channel until the user confirms
 ORDERS = ("RGB", "RBG", "GRB", "GBR", "BRG", "BGR")
@@ -38,77 +37,195 @@ def _port_up(port: int, timeout: float = 0.5) -> bool:
 
 
 # ======================================================================== managed OpenRGB
+def _hidden_startup():
+    """No window, no taskbar button: OpenRGB runs as a background server only (it has no tray icon without --gui)."""
+    if sys.platform != "win32":
+        return None
+    si = subprocess.STARTUPINFO()
+    si.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+    si.wShowWindow = 0                          # SW_HIDE
+    return si
+
+
+class _KillWithRigLab:
+    """A Windows job object: if RigLab closes or crashes, Windows ends its OpenRGB too (no orphan left running)."""
+
+    def __init__(self):
+        self.h = None
+        if sys.platform != "win32":
+            return
+        try:
+            import ctypes
+            from ctypes import wintypes
+
+            class IO(ctypes.Structure):
+                _fields_ = [(n, ctypes.c_ulonglong) for n in ("r", "w", "o", "rb", "wb", "ob")]
+
+            class Basic(ctypes.Structure):
+                _fields_ = [("PerProcessUserTimeLimit", ctypes.c_longlong), ("PerJobUserTimeLimit", ctypes.c_longlong),
+                            ("LimitFlags", wintypes.DWORD), ("MinimumWorkingSetSize", ctypes.c_size_t),
+                            ("MaximumWorkingSetSize", ctypes.c_size_t), ("ActiveProcessLimit", wintypes.DWORD),
+                            ("Affinity", ctypes.c_size_t), ("PriorityClass", wintypes.DWORD),
+                            ("SchedulingClass", wintypes.DWORD)]
+
+            class Ext(ctypes.Structure):
+                _fields_ = [("Basic", Basic), ("Io", IO), ("ProcessMemoryLimit", ctypes.c_size_t),
+                            ("JobMemoryLimit", ctypes.c_size_t), ("PeakProcessMemoryUsed", ctypes.c_size_t),
+                            ("PeakJobMemoryUsed", ctypes.c_size_t)]
+
+            k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+            k32.CreateJobObjectW.restype = wintypes.HANDLE
+            h = k32.CreateJobObjectW(None, None)
+            info = Ext()
+            info.Basic.LimitFlags = 0x2000          # JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+            if h and k32.SetInformationJobObject(wintypes.HANDLE(h), 9, ctypes.byref(info), ctypes.sizeof(info)):
+                self.h, self.k32 = h, k32           # 9 = JobObjectExtendedLimitInformation
+        except Exception:  # noqa: BLE001 - only a safety net
+            log.exception("job object")
+
+    def add(self, proc):
+        if self.h:
+            try:
+                from ctypes import wintypes
+                self.k32.AssignProcessToJobObject(wintypes.HANDLE(self.h), wintypes.HANDLE(int(proc._handle)))
+            except Exception:  # noqa: BLE001
+                log.exception("assign job")
+
+
+def _norm(p) -> str:
+    try:
+        return str(Path(p).resolve()).lower()
+    except OSError:
+        return str(p).lower()
+
+
 class ManagedOpenRGB:
+    """RigLab's own copy of the official OpenRGB, running hidden as a local server on 127.0.0.1:6743 with its own
+    settings folder. It never touches an OpenRGB the user runs themselves: if one is open, RigLab uses that one's
+    SDK server (port 6742) if it's switched on, and otherwise waits for it to close. If RigLab's copy crashes it is
+    started again (up to 5 times in 10 minutes) and the engine re-applies the last lighting."""
+
+    MAX_RESTARTS = 5
+    WINDOW = 600
+
     def __init__(self, cfg):
+        from .bundled import OPENRGB_PORT
         self.cfg = cfg
         self.proc: subprocess.Popen | None = None
         self.config_dir = app_dir() / "openrgb"
         self.config_dir.mkdir(parents=True, exist_ok=True)
         self.status = "stopped"
         self.error: str | None = None
+        self.port = OPENRGB_PORT
+        self.using_user_copy = False
+        self.crashes: list[float] = []
         self.restarts = 0
-        self.skip_detectors: set[str] = set()
+        self._stopping = False
+        self._job = None
+
+    def bundled(self) -> Path:
+        return vendor_dir() / "openrgb" / "OpenRGB.exe"
 
     def exe(self) -> str | None:
-        from .rgb import find_openrgb
-        bundled = vendor_dir() / "openrgb" / "OpenRGB.exe"
-        if bundled.exists():
-            return str(bundled)
+        if self.bundled().exists():
+            return str(self.bundled())
+        from .rgb import find_openrgb                     # developer runs without the installer
         return find_openrgb(self.cfg["openrgb"].get("exe") or None)
 
     def running(self) -> bool:
-        return self.proc is not None and self.proc.poll() is None and _port_up(PORT)
+        if self.using_user_copy:
+            from .bundled import OPENRGB_USER_PORT
+            return _port_up(OPENRGB_USER_PORT)
+        return self.proc is not None and self.proc.poll() is None and _port_up(self.port)
+
+    def other_copies(self) -> list[dict]:
+        """OpenRGB programs the user started themselves (anything that isn't RigLab's copy)."""
+        out = []
+        try:
+            import psutil
+            mine = self.proc.pid if self.proc and self.proc.poll() is None else None
+            ours = _norm(self.bundled())
+            for p in psutil.process_iter(["name", "pid", "exe"]):
+                if (p.info.get("name") or "").lower() != "openrgb.exe" or p.info["pid"] == mine:
+                    continue
+                exe = p.info.get("exe") or ""
+                out.append({"pid": p.info["pid"], "exe": exe, "ours": bool(exe) and _norm(exe) == ours})
+        except Exception:  # noqa: BLE001
+            pass
+        return out
+
+    def crashed(self) -> bool:
+        """Our copy ended without RigLab asking it to."""
+        return (not self.using_user_copy and not self._stopping and self.proc is not None
+                and self.proc.poll() is not None)
+
+    def note_crash(self) -> bool:
+        """Record a crash; False once it has crashed too often (then RigLab stops retrying and says so)."""
+        now = time.time()
+        self.crashes = [t for t in self.crashes if now - t < self.WINDOW] + [now]
+        self.restarts += 1
+        code = self.proc.returncode if self.proc else None
+        self.proc = None
+        log.warning("OpenRGB stopped unexpectedly (exit %s) - restart %d", code, len(self.crashes))
+        if len(self.crashes) > self.MAX_RESTARTS:
+            self.status = "error"
+            self.error = ("The lighting service keeps stopping, so RigLab has stopped restarting it. "
+                          "Press Restart on the Lighting page to try again.")
+            return False
+        return True
 
     def start(self, progress=None) -> bool:
+        from .bundled import OPENRGB_USER_PORT
         say = progress or (lambda m: None)
         if self.running():
             return True
+        if self.status == "error" and len(self.crashes) > self.MAX_RESTARTS:
+            return False
+        self._end_stale_copies()
+        users = [c for c in self.other_copies() if not c["ours"]]
+        if users:                                         # never close or fight the user's own OpenRGB
+            if _port_up(OPENRGB_USER_PORT):
+                self.using_user_copy, self.status, self.error = True, "running", None
+                return True
+            self.using_user_copy, self.status = False, "user_openrgb"
+            self.error = ("Your own OpenRGB is open. Two programs can't control the same lights, so RigLab is "
+                          "waiting. Close OpenRGB (RigLab then takes over by itself), or turn on its SDK Server "
+                          "so RigLab can use it.")
+            return False
+        self.using_user_copy = False
         exe = self.exe()
         if not exe:
-            self.status, self.error = "missing", "OpenRGB isn't installed - use Download OpenRGB, or Find OpenRGB.exe if you already have it."
+            self.status, self.error = "missing", "The lighting service is missing - reinstall RigLab to put it back."
             return False
-        say("Closing other OpenRGB copies…")
-        self._kill_others()
-        self._write_detectors()
-        args = [exe, "--server", "--server-port", str(PORT), "--config", str(self.config_dir), "--noautoconnect"]
+        args = [exe, "--server", "--server-port", str(self.port), "--config", str(self.config_dir), "--noautoconnect"]
         say("Starting lighting service…")
         self.status = "starting"
         try:
             logf = open(self.config_dir / "riglab_openrgb_console.log", "w", encoding="utf-8", errors="replace")
+            self._stopping = False
             self.proc = subprocess.Popen(args, cwd=str(Path(exe).parent), stdout=logf, stderr=subprocess.STDOUT,
-                                         creationflags=NOWIN)
+                                         stdin=subprocess.DEVNULL, creationflags=NOWIN, startupinfo=_hidden_startup())
+            if self._job is None:
+                self._job = _KillWithRigLab()
+            self._job.add(self.proc)
         except OSError as e:
-            self.status, self.error = "error", f"Couldn't start OpenRGB: {e}"
+            self.status, self.error = "error", f"Couldn't start the lighting service: {e}"
             return False
         end = time.time() + 90                       # first detection can take a while
         while time.time() < end:
             if self.proc.poll() is not None:
-                self.status, self.error = "error", f"OpenRGB exited straight away (code {self.proc.returncode})."
+                self.status, self.error = "error", f"The lighting service stopped straight away (code {self.proc.returncode})."
                 return False
-            if _port_up(PORT, 0.4):
+            if _port_up(self.port, 0.4):
                 self.status, self.error = "running", None
                 return True
             say("Detecting your RGB devices…")
             time.sleep(0.5)
-        self.status, self.error = "error", "OpenRGB started but its server never came up."
+        self.status, self.error = "error", "The lighting service started but never became ready."
         return False
 
-    def _write_detectors(self):
-        """Devices RigLab drives natively are switched off in OpenRGB's (private) detector list so only one
-        program ever talks to them. This is RigLab's own config folder - your normal OpenRGB isn't touched."""
-        import json
-        f = self.config_dir / "OpenRGB.json"
-        try:
-            data = json.loads(f.read_text(encoding="utf-8")) if f.exists() else {}
-        except ValueError:
-            data = {}
-        det = data.setdefault("Detectors", {}).setdefault("detectors", {})
-        from .native import OPENRGB_DETECTORS
-        for name in OPENRGB_DETECTORS:
-            det[name] = name not in self.skip_detectors
-        f.write_text(json.dumps(data, indent=4), encoding="utf-8")
-
     def stop(self):
+        self._stopping = True
         if self.proc and self.proc.poll() is None:
             self.proc.terminate()
             try:
@@ -116,14 +233,21 @@ class ManagedOpenRGB:
             except subprocess.TimeoutExpired:
                 self.proc.kill()
         self.proc = None
+        self.using_user_copy = False
         self.status = "stopped"
 
-    def _kill_others(self):
+    def reset_crashes(self):
+        self.crashes = []
+        if self.status == "error":
+            self.status, self.error = "stopped", None
+
+    def _end_stale_copies(self):
+        """Only RigLab's own copy left over from an earlier RigLab run is closed - never the user's OpenRGB."""
         try:
             import psutil
-            mine = self.proc.pid if self.proc else None
-            for p in psutil.process_iter(["name", "pid"]):
-                if (p.info.get("name") or "").lower() == "openrgb.exe" and p.info["pid"] != mine:
+            for c in self.other_copies():
+                if c["ours"]:
+                    p = psutil.Process(c["pid"])
                     p.terminate()
                     try:
                         p.wait(5)
@@ -203,20 +327,24 @@ class LightingEngine:
         self._thread.start()
 
     def _find_native(self):
-        from . import native
-        self.host._kill_others()          # an old OpenRGB may still be holding the node
+        """RigLab's own clean-room USB drivers (off unless switched on in Lighting settings - see docs/DEVICES.md)."""
+        from . import devices
         for n in self.native:
             n.close(hand_back=False)
-        self.native = native.find_devices()
+        self.native = devices.find_devices(enabled=bool(self.L.get("own_drivers")))
         self.native_error = None
         for n in list(self.native):
             try:
                 n.open()
             except Exception as e:  # noqa: BLE001
                 log.exception("native open failed")
-                self.native_error = f"{n.name}: {e} - is iCUE or SignalRGB running? Close it and press Restart."
+                self.native_error = f"{n.name}: {e} - is the maker's own app (G HUB, iCUE, GG) running? Close it and press Restart."
                 self.native.remove(n)
-        self.host.skip_detectors = {n.name for n in self.native}
+
+    def _openrgb_devices(self) -> list:
+        """OpenRGB's devices, minus any that RigLab's own driver is already handling (one program per device)."""
+        devs = list(self.client.devices) if self.client else []
+        return [d for d in devs if not any(n.handles(d.name) for n in self.native)]
 
     def connect(self) -> bool:
         with self.lock:
@@ -228,11 +356,13 @@ class LightingEngine:
                 self.msg = self.host.error or "Lighting service not running"
                 return False
             try:
+                from .bundled import OPENRGB_USER_PORT
                 from .orgb import OpenRGBClient
-                try:
-                    self.client = OpenRGBClient("127.0.0.1", PORT, name="RigLab")
+                port = OPENRGB_USER_PORT if self.host.using_user_copy else self.host.port
+                try:                                    # 127.0.0.1 only: nothing leaves this PC
+                    self.client = OpenRGBClient("127.0.0.1", port, name="RigLab")
                 except Exception:  # noqa: BLE001 - older OpenRGB builds speak an older SDK protocol
-                    self.client = OpenRGBClient("127.0.0.1", PORT, name="RigLab", protocol_version=3)
+                    self.client = OpenRGBClient("127.0.0.1", port, name="RigLab", protocol_version=3)
             except Exception as e:  # noqa: BLE001
                 self.client = None
                 self.msg = f"Couldn't talk to the lighting service: {e}"
@@ -248,7 +378,7 @@ class LightingEngine:
                 self.client.update()
             except Exception:  # noqa: BLE001
                 pass
-            devs = list(self.client.devices) + list(self.native)
+            devs = self._openrgb_devices() + list(self.native)
             keys, seen = [], {}
             for d in devs:
                 seen[d.name] = seen.get(d.name, 0) + 1
@@ -272,7 +402,7 @@ class LightingEngine:
                 self._prepare(d, ds)
             try:
                 self.client.update()
-                self.devices = list(self.client.devices) + list(self.native)
+                self.devices = self._openrgb_devices() + list(self.native)
             except Exception:  # noqa: BLE001
                 pass
             self._last.clear()
@@ -412,7 +542,7 @@ class LightingEngine:
                 z.resize(max(lo, min(hi, size)))
                 if not getattr(d, "native", False):
                     self.client.update()
-                    self.devices = list(self.client.devices) + list(self.native)
+                    self.devices = self._openrgb_devices() + list(self.native)
             except Exception:  # noqa: BLE001
                 log.exception("resize failed")
             self._prepare(self.devices[self.keys.index(key)], self.dev_settings(key))
@@ -479,6 +609,20 @@ class LightingEngine:
         t0 = time.perf_counter()
         frames, fps_t = 0, time.time()
         while not self._stop.is_set():
+            if self.client is not None and self.host.crashed():
+                # the lighting service crashed: start it again and carry on with the same effect (the effect
+                # comes from the saved lighting state, so it is re-applied automatically after reconnecting)
+                self.client = None
+                again = self.host.note_crash()
+                self.msg = ("The lighting service stopped - restarting it…" if again else self.host.error)
+                if self.hub is not None and hasattr(self.hub, "events"):
+                    try:
+                        self.hub.events.add("lighting", "Lighting service restarted after it stopped unexpectedly")
+                    except Exception:  # noqa: BLE001
+                        pass
+                if not again:
+                    self.paused = True
+                continue
             if self.client is None:
                 if self.paused:
                     self._stop.wait(1)
