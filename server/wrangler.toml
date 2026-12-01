@@ -40,5 +40,4 @@ PRICE_DEEP_IN = "2"
 PRICE_DEEP_OUT = "10"
 PRICE_DEEP_CACHE_WRITE = "2.5"
 PRICE_DEEP_CACHE_READ = "0.2"
-# The PUBLIC half of the licence signing key (tools/gen_license_keypair.py prints it). Safe to publish.
-LICENSE_PUBLIC_KEY = "PASTE-THE-PUBLIC-KEY"
+# LICENSE_PUBLIC_KEY and LICENSE_SIGNING_KEY are Cloudflare secrets, made by the "Set up server" workflow.

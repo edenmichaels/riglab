@@ -74,25 +74,31 @@ The Free / Pro split lives in one file, `riglab/tiers.json`. Prices there (shown
 ## 5. The licence server (Cloudflare, free to start)
 
 RigLab never contains secret keys. A tiny server (in `server/`) creates licence keys after Stripe says someone
-paid, and signs licence files that RigLab checks offline. Full steps are in `server/README.md`; in short:
+paid, and signs licence files that RigLab checks offline.
 
-1. Make a free Cloudflare account. Install Node.js (nodejs.org, LTS).
-2. In a terminal in the `server` folder: `npm install`, then `npx wrangler login`.
-3. `npx wrangler d1 create riglab-licences` → paste the id into `wrangler.toml`, then
-   `npx wrangler d1 execute riglab-licences --remote --file=schema.sql`.
-4. Make the signing keys: `python tools/gen_license_keypair.py` (run it twice - one pair for licences, one for
-   updates). The **public** keys go in `riglab/core/license.py` (`PUBLIC_KEYS`) and `riglab/core/updates.py`
-   (`UPDATE_KEYS`). The **private** keys never go in the repo:
-   * `npx wrangler secret put LICENSE_SIGNING_KEY` (licence private key)
-   * GitHub → repo → Settings → Secrets and variables → Actions → New secret `UPDATE_SIGNING_KEY` (update private key)
-5. `npx wrangler secret put STRIPE_SECRET_KEY` (Stripe → Developers → API keys → Secret key, test one first).
-6. `npx wrangler deploy` → it prints your server address, e.g. `https://riglab-licences.<you>.workers.dev`.
-   Put that in `SERVER` in `riglab/core/licclient.py`.
-7. Stripe → Developers → **Webhooks** → Add endpoint `<server>/v1/stripe-webhook`, events:
-   `checkout.session.completed`, `invoice.paid`, `invoice.payment_failed`, `customer.subscription.deleted`,
-   `charge.refunded`. Copy its signing secret → `npx wrangler secret put STRIPE_WEBHOOK_SECRET`.
-8. Emails (licence keys, restore): make a free Resend account, verify your domain, then
-   `npx wrangler secret put RESEND_API_KEY` and set `FROM_EMAIL` in `wrangler.toml`.
+**The easy way (recommended):** follow `docs/ai/SETUP-FOR-EDEN.md` sections 1, 3, 4 and 5. GitHub's
+**Set up server** button makes the database, the licence keys and your server address, and saves the non-secret
+parts in the code for you. For selling, also:
+1. Add the GitHub secrets `STRIPE_SECRET_KEY` (Stripe → Developers → API keys → Secret key, test one first) and
+   `RESEND_API_KEY` (a free Resend account with your domain verified; set `FROM_EMAIL` in `server/wrangler.toml`).
+2. Stripe → Developers → **Webhooks** → Add endpoint `<server address>/v1/stripe-webhook` (the address is in the
+   Set up server summary), with the events `checkout.session.completed`, `invoice.paid`, `invoice.payment_failed`,
+   `customer.subscription.deleted` and `charge.refunded`. Add its signing secret as the GitHub secret
+   `STRIPE_WEBHOOK_SECRET`.
+3. Run **Actions → Set up server** again. It keeps everything that exists and copies the new secrets in.
+4. Updates are signed separately: run `python tools/gen_license_keypair.py` once. Put the public key in
+   `UPDATE_KEYS` in `riglab/core/updates.py`, and the private key in the GitHub secret `UPDATE_SIGNING_KEY`.
+
+The licence private key that Set up server makes lives only inside Cloudflare. Nobody can read it back, not even you.
+If it's ever lost or leaked, delete the Cloudflare secret `LICENSE_SIGNING_KEY` and run Set up server again. That
+makes a new pair, and you ship a RigLab update. Licences already issued with the old key stop checking out once the
+old public key is gone, so keep the old public key next to the new one in `PUBLIC_KEYS` for a while.
+
+**The manual way** (if you'd rather use a terminal; full steps in `server/README.md`): `npx wrangler d1 create
+riglab-licences` and paste the id into `wrangler.toml`; run `schema.sql`; make keys with
+`tools/gen_license_keypair.py` (public → `PUBLIC_KEYS`, private → `npx wrangler secret put LICENSE_SIGNING_KEY`,
+public → `npx wrangler secret put LICENSE_PUBLIC_KEY`); put the other secrets in the same way; `npx wrangler deploy`;
+then put the address it prints into `SERVER` in `riglab/core/licclient.py`.
 
 Until `PUBLIC_KEYS` has a key, RigLab treats every feature as unlocked (your test builds). Once you add the key,
 the Free / Pro split switches on.

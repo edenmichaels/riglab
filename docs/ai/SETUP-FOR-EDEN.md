@@ -9,53 +9,70 @@ storage.
 start, very reliable and deploys straight from GitHub. Adding the assistant to it means one server, one bill, one
 place to look, and it can check licences directly.
 
-Do the licence server steps in `docs/LAUNCH-GUIDE.md` (section 5) first, if you haven't yet.
+GitHub does the server setup for you. Your jobs are making two accounts, adding three secrets on GitHub,
+and clicking one button.
 
 ---
 
-## 1. Make the Anthropic account and key (about 15 minutes)
+## 1. Cloudflare account and token (about 10 minutes)
+1. Go to **dash.cloudflare.com** and sign up (free). Confirm your email.
+2. Click the person icon (top right) → **My Profile** → **API Tokens** (on the left) → **Create Token**.
+3. At the bottom, next to **Create Custom Token**, click **Get started**.
+4. **Token name:** `riglab-github`.
+5. Under **Permissions**, add these rows (use **+ Add more** for each new row):
+   - **Account** · **Account Settings** · **Read**
+   - **Account** · **Workers Scripts** · **Edit**
+   - **Account** · **D1** · **Edit**
+   - **User** · **Memberships** · **Read**
+   - **User** · **User Details** · **Read**
+6. Click **Continue to summary**, then **Create Token**. Copy the token into your password manager. Cloudflare
+   only shows it once.
+
+## 2. Anthropic account and AI key (about 15 minutes)
 1. Go to **console.anthropic.com** and sign up (use your business email).
 2. Click **Settings → Billing**, add a card, and buy some credit (US$20 is plenty to start).
 3. Still in Settings, click **Limits** and set a **monthly spend limit** a bit above what you'll allow RigLab to
    spend (for example US$60). This is a second safety net on top of RigLab's own cap.
-4. Click **API keys → Create key**. Name it `riglab-server`. Copy the key that starts with `sk-ant-`.
-   Put it in your password manager straight away. You can't see it again.
+4. Click **API keys → Create key**, name it `riglab-server`, and copy the key that starts with `sk-ant-`. Put it in
+   your password manager straight away. You can't see it again.
 5. Never paste this key into RigLab, the code, chat or email.
 
-## 2. Give the key to GitHub, not the code (5 minutes)
-1. On GitHub, open **edenmichaels/riglab → Settings → Secrets and variables → Actions**.
-2. Click **New repository secret**. Name: `ANTHROPIC_API_KEY`. Value: the `sk-ant-…` key. Click **Add secret**.
-3. Make a Cloudflare token: on **dash.cloudflare.com**, click your profile icon → **My Profile → API Tokens →
-   Create Token**, choose the **Edit Cloudflare Workers** template, then **Continue to summary → Create Token**.
-   Copy it.
-4. Back on GitHub, add another repository secret: Name `CLOUDFLARE_API_TOKEN`, Value: that token.
-5. Add one more: Name `ALERT_EMAIL`, Value: the email that should get the spending alerts. It's a secret because
-   the code on GitHub is public, and an email in a public file attracts spam.
+## 3. Three GitHub secrets (5 minutes)
+Use a web browser on a computer (the GitHub phone app has no secrets page). Make sure you're signed in as
+`edenmichaels`.
+1. Go to **github.com/edenmichaels/riglab/settings/secrets/actions**. If GitHub asks for your password or 2FA
+   code, enter it.
+2. Click **New repository secret**, type the **Name**, paste the **Secret**, then click **Add secret**. Do this three times:
+   - `CLOUDFLARE_API_TOKEN`: the Cloudflare token
+   - `ANTHROPIC_API_KEY`: the `sk-ant-…` key
+   - `ALERT_EMAIL`: the email for spending alerts. It's kept secret because the code on GitHub is public.
+   Names can only contain capital letters, numbers and underscores, with no spaces.
 
-## 3. Fill in the server settings (10 minutes)
-Open `server/wrangler.toml`. In the **RigLab Assistant** part:
-- `MONTHLY_SPEND_CAP_USD`: the most RigLab may spend on the AI in a month (start with `50`). The `ALERT_EMAIL`
-  secret gets an email at 50%, 80% and 100%. At the cap, new
-  chats pause until next month. The free Health Check keeps working.
-- `LICENSE_PUBLIC_KEY`: the **public** licence key (the same one that's in `riglab/core/license.py`
-  `PUBLIC_KEYS`). It's safe to publish.
-- Chats per month: `FREE_CONVERSATIONS` (5), `PRO_CONVERSATIONS` (300), `LIFETIME_CONVERSATIONS` (150).
-- Models: `MODEL_FAST` and `MODEL_DEEP`. Check docs.claude.com → Models for the newest names before launch.
-- Prices: `PRICE_*`. These only decide how RigLab counts spending, so keep them matching docs.claude.com → Pricing.
+## 4. Merge the pull requests
+The **Set up server** button only appears once the new code is on `main`. Merge the open pull requests in order:
+#9, #10, #11, #12, #13. On each one, click **Merge pull request** → **Confirm merge**.
 
-You can change any of these later. They take effect when the server deploys again. No RigLab update is needed.
+## 5. Click Set up server (2 minutes)
+1. On GitHub, click **Actions** → **Set up server** (on the left) → **Run workflow** → **Run workflow**.
+2. Wait for the green tick (about 2 minutes). It:
+   - makes the database and your free server address
+   - makes the licence keys. The private one goes straight into Cloudflare. It's never shown, and it's not
+     stored anywhere else.
+   - copies your three secrets into Cloudflare and puts the server online
+   - saves the server address and the public key in the code, as a new commit on `main`
+3. Click the finished run. The **Summary** shows your server address.
+4. From now on, **Deploy server** updates the server by itself whenever its code changes. You can run
+   **Set up server** again at any time (after adding a new secret, say). It keeps everything that already exists.
 
-## 4. Deploy (2 minutes, then automatic)
-1. On GitHub, click **Actions → Deploy server → Run workflow → Run workflow**.
-2. Wait for the green tick. The workflow updates the database, stores the AI key in Cloudflare as a secret, and
-   deploys.
-3. From now on, it deploys by itself whenever the server, the assistant's instructions or the tools change on `main`.
+**Good to know:** once the licence public key is in the code, new RigLab builds switch on the Free / Pro split.
+Pro features need a licence from then on. That's how it's meant to work once you're selling; the Stripe steps are
+in `docs/LAUNCH-GUIDE.md`. Add `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` and `RESEND_API_KEY` as GitHub
+secrets when you get to that, then run **Set up server** again.
 
-## 5. Point RigLab at the server
-Your server address is the same one as for licences, for example `https://riglab-licences.<you>.workers.dev`. It
-goes in `SERVER` in `riglab/core/licclient.py` (the launch guide already has you do this). RigLab Assistant uses
-the same address. Until it's set, the chat says "RigLab Assistant isn't switched on in this version yet" and
-everything else works normally.
+**Settings you can change later** (`server/wrangler.toml`; then Deploy server runs by itself; no RigLab update needed):
+chats per month (`FREE_CONVERSATIONS`, `PRO_CONVERSATIONS`, `LIFETIME_CONVERSATIONS`), the monthly AI budget
+(`MONTHLY_SPEND_CAP_USD`, starting at 50, with alert emails at 50/80/100%), the models (`MODEL_FAST`,
+`MODEL_DEEP`), and the prices used to count spending (`PRICE_*`, from docs.claude.com → Pricing).
 
 ## 6. Check it works
 1. Install the new RigLab build.

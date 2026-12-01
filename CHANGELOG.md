@@ -4,6 +4,9 @@ Version numbers: MAJOR.MINOR.PATCH. MINOR for new features (like 3.13), PATCH fo
 The full plain-English notes for each version are in README.txt ("NEW IN ...") and are what the update screen shows.
 
 ## 3.17.0 - RigLab Assistant
+- One-click server setup: GitHub → Actions → **Set up server** makes the Cloudflare database, the licence keys
+  (private key straight into Cloudflare, never shown) and the server address, copies the secrets in and saves the
+  non-secret parts in the code. Deploy server waits until setup has been run
 - One tool registry (riglab/tools) for buttons and the AI: 57 tools (21 read, 36 action) with plain titles, AI
   descriptions, JSON Schema limits on every number, risk, restore-point rule, undo, plan and hardware checks;
   guard_api() puts the buttons through the same hard limits; docs/ai/capability-map.md covers every Api method

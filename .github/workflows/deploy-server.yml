@@ -1,6 +1,6 @@
 # Deploys the RigLab server (licences + RigLab Assistant) to Cloudflare whenever it changes on main, or by hand.
-# Needs two repository secrets (Settings → Secrets and variables → Actions → New repository secret):
-#   CLOUDFLARE_API_TOKEN   - from Cloudflare: My Profile → API Tokens → "Edit Cloudflare Workers" template
+# Run "Set up server" once first (it makes the database and keys). Uses these repository secrets:
+#   CLOUDFLARE_API_TOKEN   - from Cloudflare: My Profile → API Tokens → custom token (see docs/ai/SETUP-FOR-EDEN.md)
 #   ANTHROPIC_API_KEY      - from console.anthropic.com → API keys (copied into the Worker as a secret; never in code)
 #   ALERT_EMAIL            - where spending alerts go (kept private: the repo is public)
 # See docs/ai/SETUP-FOR-EDEN.md.
@@ -23,6 +23,13 @@ jobs:
       HAS_EMAIL: ${{ secrets.ALERT_EMAIL != '' }}
     steps:
       - uses: actions/checkout@v4
+      - name: Has "Set up server" been run yet?
+        id: ready
+        run: |
+          if grep -q 'PASTE-THE-ID' server/wrangler.toml; then
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::The server isn't set up yet, so there's nothing to deploy. Run Actions → Set up server first."
+          else echo "ok=true" >> "$GITHUB_OUTPUT"; fi
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -38,25 +45,27 @@ jobs:
         working-directory: server
         run: node --test test/*.mjs
       - name: Update the database tables (safe to run again)
+        if: ${{ steps.ready.outputs.ok == 'true' }}
         working-directory: server
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: npx --yes wrangler@4 d1 execute riglab-licences --remote --file=schema.sql
       - name: Store the AI key in Cloudflare (as a secret)
-        if: ${{ env.HAS_KEY == 'true' }}
+        if: ${{ steps.ready.outputs.ok == 'true' && env.HAS_KEY == 'true' }}
         working-directory: server
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: printf '%s' "$ANTHROPIC_API_KEY" | npx --yes wrangler@4 secret put ANTHROPIC_API_KEY
       - name: Store the alert email in Cloudflare (as a secret, so it isn't public)
-        if: ${{ env.HAS_EMAIL == 'true' }}
+        if: ${{ steps.ready.outputs.ok == 'true' && env.HAS_EMAIL == 'true' }}
         working-directory: server
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           ALERT_EMAIL: ${{ secrets.ALERT_EMAIL }}
         run: printf '%s' "$ALERT_EMAIL" | npx --yes wrangler@4 secret put ALERT_EMAIL
       - name: Deploy
+        if: ${{ steps.ready.outputs.ok == 'true' }}
         working-directory: server
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
