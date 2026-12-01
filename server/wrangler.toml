@@ -30,7 +30,7 @@ MAX_OUTPUT_TOKENS = "1200"
 RATE_PER_MINUTE_LICENCE = "20"
 RATE_PER_MINUTE_IP = "60"
 MONTHLY_SPEND_CAP_USD = "50"             # the whole service stops new chats at this (emails at 50%, 80% and 100%)
-ALERT_EMAIL = "you@your-domain.com"
+# ALERT_EMAIL is a secret (the GitHub secret ALERT_EMAIL, copied in by the Deploy server workflow) so it stays private
 # Prices in USD per million tokens (from docs.claude.com pricing - update if Anthropic changes them)
 PRICE_FAST_IN = "0.10"
 PRICE_FAST_OUT = "0.50"

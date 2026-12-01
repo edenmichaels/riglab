@@ -29,11 +29,13 @@ Do the licence server steps in `docs/LAUNCH-GUIDE.md` (section 5) first, if you 
    Create Token**, choose the **Edit Cloudflare Workers** template, then **Continue to summary → Create Token**.
    Copy it.
 4. Back on GitHub, add another repository secret: Name `CLOUDFLARE_API_TOKEN`, Value: that token.
+5. Add one more: Name `ALERT_EMAIL`, Value: the email that should get the spending alerts. It's a secret because
+   the code on GitHub is public, and an email in a public file attracts spam.
 
 ## 3. Fill in the server settings (10 minutes)
 Open `server/wrangler.toml`. In the **RigLab Assistant** part:
-- `ALERT_EMAIL`: your email. You get an email when 50%, 80% and 100% of the monthly AI budget is used.
-- `MONTHLY_SPEND_CAP_USD`: the most RigLab may spend on the AI in a month (start with `50`). At the cap, new
+- `MONTHLY_SPEND_CAP_USD`: the most RigLab may spend on the AI in a month (start with `50`). The `ALERT_EMAIL`
+  secret gets an email at 50%, 80% and 100%. At the cap, new
   chats pause until next month. The free Health Check keeps working.
 - `LICENSE_PUBLIC_KEY`: the **public** licence key (the same one that's in `riglab/core/license.py`
   `PUBLIC_KEYS`). It's safe to publish.

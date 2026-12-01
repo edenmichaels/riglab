@@ -2,10 +2,10 @@
 // monthly allowance, adds RigLab's instructions, forwards to Claude with streaming, and counts the cost.
 // It never stores what people write: only counts, timings and error codes.
 //
-// Secrets (npx wrangler secret put NAME): ANTHROPIC_API_KEY (never in the app or this repo)
+// Secrets (npx wrangler secret put NAME): ANTHROPIC_API_KEY (never in the app or this repo), ALERT_EMAIL (kept private)
 // Settings (wrangler.toml [vars], change any time without an app update):
 //   MODEL_FAST, MODEL_DEEP, FREE_CONVERSATIONS, PRO_CONVERSATIONS, LIFETIME_CONVERSATIONS, MAX_CALLS_PER_CONVERSATION,
-//   RATE_PER_MINUTE_LICENCE, RATE_PER_MINUTE_IP, MONTHLY_SPEND_CAP_USD, ALERT_EMAIL, PRICE_* (USD per million tokens),
+//   RATE_PER_MINUTE_LICENCE, RATE_PER_MINUTE_IP, MONTHLY_SPEND_CAP_USD, PRICE_* (USD per million tokens),
 //   LICENSE_PUBLIC_KEY (the public half of the licence signing key - safe to publish), ASSISTANT_ENABLED
 import { SYSTEM_PROMPT, PROMPT_VERSION, TOOL_NAMES } from "./assistant_data.js";
 import { unb64 } from "./lib.js";

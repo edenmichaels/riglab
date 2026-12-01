@@ -2,6 +2,7 @@
 # Needs two repository secrets (Settings → Secrets and variables → Actions → New repository secret):
 #   CLOUDFLARE_API_TOKEN   - from Cloudflare: My Profile → API Tokens → "Edit Cloudflare Workers" template
 #   ANTHROPIC_API_KEY      - from console.anthropic.com → API keys (copied into the Worker as a secret; never in code)
+#   ALERT_EMAIL            - where spending alerts go (kept private: the repo is public)
 # See docs/ai/SETUP-FOR-EDEN.md.
 name: Deploy server
 
@@ -19,6 +20,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       HAS_KEY: ${{ secrets.ANTHROPIC_API_KEY != '' }}
+      HAS_EMAIL: ${{ secrets.ALERT_EMAIL != '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -47,6 +49,13 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: printf '%s' "$ANTHROPIC_API_KEY" | npx --yes wrangler@4 secret put ANTHROPIC_API_KEY
+      - name: Store the alert email in Cloudflare (as a secret, so it isn't public)
+        if: ${{ env.HAS_EMAIL == 'true' }}
+        working-directory: server
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          ALERT_EMAIL: ${{ secrets.ALERT_EMAIL }}
+        run: printf '%s' "$ALERT_EMAIL" | npx --yes wrangler@4 secret put ALERT_EMAIL
       - name: Deploy
         working-directory: server
         env:
