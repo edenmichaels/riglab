@@ -127,7 +127,7 @@ function healthChart() {
 function healthTop() {
   return h("div", h("div.grid", { style: { gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 340px), 1fr))", alignItems: "start" } },
     h("div.stack", { style: { gap: "16px" } },
-      h("div.card", { style: { paddingTop: "24px" } }, healthDial({ both: true }), h("div.mt", colourKey())),
+      h("div.card", { style: { paddingTop: "24px" } }, healthDial({ both: true }), healthSpark(), h("div.mt", colourKey())),
       h("div.card", cardHead("Score over time", "pulse"), healthChart())),
     h("div.card", cardHead(isSimple() ? "Report card" : "Health report", "report",
       infoTip("The quick check looks at temperatures, memory, space, fans, drives, crashes, virus protection, devices, and your keyboard, mouse, screens, sound, network and USB. The full check adds a virus scan, a check of Windows' own files, driver ages and Windows updates. Grey items were skipped and don't change the score.", "What's checked?")),
@@ -150,7 +150,8 @@ App.pages.dashboard = {
         ["cpu_temp", "Processor", "°C", STOPS.temp, 100], ["gpu_temp", "Graphics", "°C", STOPS.temp, 100],
         ["cpu_load", "Processor use", "%", null, 100], ["gpu_load", "Graphics use", "%", null, 100]].map(([k, label, unit, stops, max]) => {
         const g = Gauge.create({ kind: "arc", size: 130, unit, stops, max, label });
-        return { k, g, el: h("div.live-g", g.el, h("div.small.muted", label)) };
+        const fmt = (v) => Math.round(v) + (unit === "%" ? "%" : "°");
+        return { k, g, el: h("div.live-g", g.el, h("div.small.muted", label), LiveSparks.slot(k, fmt, label)) };
       });
       el.append(h("div.card.mt", { "data-anchor": "live" }, cardHead("Right now", "pulse", this.overall, colourKey()),
         h("div.live-gauges", this.live.map(x => x.el)),

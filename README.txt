@@ -1,5 +1,29 @@
-RigLab 3.12.0
+RigLab 3.13.0
 =============
+
+NEW IN 3.13.0
+  Ready to sell
+  - Plans: Free, Pro (monthly or yearly) and Lifetime. Settings > Plan & licence: activate a key, try Pro free for
+    14 days, restore your key by email, see and remove your PCs, manage billing. Temperatures, alerts, fan control,
+    Reset to stock and Undo are always free and always work offline. (Switched on once the licence server is set up.)
+  - First run: a short welcome, plan choice, quick health check and lighting search, then the tour. All skippable.
+  - Settings > About: Check for updates (off until you turn it on), Send crash reports (off), Copy diagnostic info,
+    Send feedback, and a list of everything that uses the internet.
+  - Uninstalling asks whether to keep your settings.
+  Easier to find things
+  - Tools are in groups (Performance, Health & Maintenance, Cooling, Network, Display & Overlay, System Info) with
+    a search box; RigLab remembers your last group. Starred tools are Favourites, at the top and on Home.
+  - Tools your PC can't use say "Not supported on your PC" and why.
+  New look
+  - Home shows a live picture of your PC glowing with your lighting (click it to open Lighting), and "Your month".
+  - Small trend lines under temperatures and usage, and your health score over the last weeks.
+  - Optional: glass cards, app colour that follows your lighting, RigLab's own title bar (Settings > Themes).
+  - New font (Inter) and one icon set (Lucide). A green tick after Apply, "Undone" after Undo, grey placeholder
+    cards while a page loads, and a short logo at start (click to skip). Reduce animations turns all of it still.
+  - Save is always bottom-right. Every switch works with the keyboard (Tab, then Space).
+  Safer
+  - The old WinRing0 driver (flagged by Windows Defender) is gone; sensors use the signed PawnIO driver.
+  - RigLab talks to OpenRGB with its own code, and the exe shows its version and publisher in Properties.
 
 NEW IN 3.12.0
   Calmer and easier
@@ -117,7 +141,7 @@ NEW IN 3.7.0
 
 INSTALL
   1. Go to https://github.com/edenmichaels/riglab/releases/latest
-  2. Under "Assets", click RigLab-Setup-3.12.0.exe to download it.
+  2. Under "Assets", click RigLab-Setup-3.13.0.exe to download it.
   3. Double-click it: RigLab installs to Program Files with Start-menu and desktop shortcuts.
 
 UPDATE

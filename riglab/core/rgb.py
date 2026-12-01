@@ -218,7 +218,7 @@ class RGBController:
         Sets self.error and self.stage ('ok' | 'not_installed' | 'not_running' | 'protocol' | 'missing_lib')."""
         say = progress or (lambda m: None)
         try:
-            from openrgb import OpenRGBClient
+            from .orgb import OpenRGBClient
         except ImportError:
             self.client, self.stage = None, "missing_lib"
             self.error = "openrgb-python is missing - reinstall RigLab."
@@ -361,7 +361,7 @@ class RGBController:
     def _solid(self, dev, rgb):
         """Solid colour. Prefer the device's own 'Static' mode (works on far more motherboards than Direct);
         fall back to Direct/per-LED. Per-device override: methods[name] = 'auto' | 'static' | 'direct'."""
-        from openrgb.utils import RGBColor
+        from .orgb import RGBColor
         names = [m.name.lower() for m in dev.modes]
         method = self._method(dev)
         if method in ("auto", "static") and "static" in names:
@@ -389,7 +389,7 @@ class RGBController:
     def start_stream(self, render_fn, devices: list[int], fps: int = 30, extra_sink=None):
         """render_fn(t) -> {(device_name, zone_name): {led_in_zone: rgb}}. Streams every LED of each target
         device (OpenRGB Direct mode). extra_sink(frame) receives each frame too (Corsair direct streamer)."""
-        from openrgb.utils import RGBColor
+        from .orgb import RGBColor
         self.stop_effect()
         targets = [self.client.devices[i] for i in devices] if self.client else []
         with self.lock:
@@ -459,7 +459,7 @@ class RGBController:
     def start_effect(self, effect: str, base: tuple[int, int, int], speed: float = 1.0,
                      devices: list[int] | None = None, value_fn: Callable[[], float | None] | None = None,
                      fps: int = 30, brightness: float = 1.0, color2: tuple[int, int, int] = (255, 0, 160)):
-        from openrgb.utils import RGBColor
+        from .orgb import RGBColor
         self.stop_effect()
         if effect in ("Static", "Off"):
             if effect == "Off":

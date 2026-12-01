@@ -35,7 +35,7 @@ def reachable(simple: bool) -> set:
 
 def test_menu_is_five_calm_places():
     assert [m["name"] for m in MENU] == ["Home", "PC Health", "Lighting", "Tools", "Settings"]
-    assert [t["name"] for t in TABS] == ["General", "Themes", "RigLab setup"]
+    assert [t["name"] for t in TABS] == ["General", "Themes", "Plan & licence", "RigLab setup"]
     assert "const NAV = (window.MENU" in ALL["app.js"]                         # the same menu in both views
 
 
@@ -102,16 +102,16 @@ def test_home_is_calm_and_presets_cover_gaming():
     from riglab.core import presets
     home = ALL["pages_home.js"]
     assert 'MAIN_PRESETS = ["gaming", "balanced", "quiet", "power_saver"]' in home and "More presets" in home
-    assert "Pinned tools" in home and "Lighting" in home and "healthDial" in home
+    assert "Favourites" in home and "RigPreview" in home and "Lighting" in home and "healthDial" in home
     assert "start-here" not in home and "HOME_TOOLS" not in home
     assert presets.ORDER[0] == "gaming"
 
 
 def test_undo_uses_the_standard_icon_with_tooltip():
-    ui = ALL["ui.js"]
-    assert 'undo: "M9 14L4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"' in ui     # Lucide undo-2
+    icons = ALL["icons.js"]
+    assert '"undo": "<path d=\\"M9 14 4 9l5-5\\" />' in icons and "Lucide" in icons        # Lucide undo-2
     assert "Undo last change" in ALL["app.js"]
-    assert "Lucide" in ALL["pages_system.js"] and "ISC licence" in ALL["pages_system.js"]
+    assert "Lucide" in ALL["credits.js"] and "ISC" in ALL["credits.js"] and "creditsList" in ALL["pages_system.js"]
 
 
 def test_every_dial_is_the_shared_gauge():

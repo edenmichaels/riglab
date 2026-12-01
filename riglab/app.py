@@ -31,6 +31,13 @@ def make_icon(size: int = 64):
     return img
 
 
+def _first_screen():
+    try:
+        return webview.screens[0]
+    except Exception:  # noqa: BLE001
+        return None
+
+
 class App:
     def __init__(self):
         self.config = cfg = Config()
@@ -78,9 +85,12 @@ class App:
 
     # ------------------------------------------------------------------ run
     def run(self):
+        from .core.winsize import window_size
+        w, hgt = window_size(_first_screen())
+        self.frameless = bool(self.config.data.get("ui", {}).get("titlebar"))    # custom title bar (off by default)
         self.window = webview.create_window(
-            APP_NAME, str(WEB / "index.html"), js_api=self.api, width=1380, height=880, min_size=(1100, 700),
-            background_color="#0a0c11", text_select=False,
+            APP_NAME, str(WEB / "index.html"), js_api=self.api, width=w, height=hgt, min_size=(960, 640),
+            background_color="#0a0c11", text_select=False, frameless=self.frameless, easy_drag=False,
             hidden=self.config["start_minimized"] or "--minimized" in sys.argv or "--weekly-check" in sys.argv)
         self.window.events.closing += self._on_closing
         self._start_tray()
@@ -96,6 +106,20 @@ class App:
 
     def _after_start(self):
         self._log_start()
+        try:                                         # scrubbed local crash copies; sent only if the user opted in
+            from .core import crashreport, licclient
+            ui = lambda: self.config.data.get("ui", {})  # noqa: E731
+            crashreport.install(lambda: bool(ui().get("crash_reports")),
+                                (lambda r: licclient._post("/v1/crash", r)) if licclient.SERVER else None)
+        except Exception:  # noqa: BLE001
+            pass
+        try:                                         # an older RigLab may have left WinRing0 in its own folders
+            from .core.config import vendor_dir
+            from .core.pawnio import remove_winring0
+            if remove_winring0([vendor_dir()]):
+                self.events.add("start", "Removed an old WinRing0 driver file from RigLab's folder (Windows Defender flags it).")
+        except Exception:  # noqa: BLE001
+            pass
         if self.config["overlay"]["enabled"]:
             self.apply_overlay()
         self._ov_hotkey_ok = self.overlay_hotkey() or not self.config["overlay"].get("hotkey")
@@ -103,8 +127,27 @@ class App:
         threading.Thread(target=self._lighting_start, name="Lighting", daemon=True).start()
         threading.Thread(target=self._startup_checks, name="StartupChecks", daemon=True).start()
         threading.Thread(target=self.api.autostart_first_run, name="Autostart", daemon=True).start()
+        threading.Thread(target=self._quiet_checks, name="QuietChecks", daemon=True).start()
         if "--weekly-check" in sys.argv:          # started by Task Scheduler only to run the check
             threading.Thread(target=lambda: self.weekly_check(quit_after=True), name="WeeklyCheck", daemon=True).start()
+
+    def _quiet_checks(self):
+        """Once a day: a subscription re-check (weekly, only if you have one) and - only if you turned it on - an
+        update check that shows a notification. Offline: nothing happens."""
+        time.sleep(90)                           # never slow down start-up
+        while not self._quitting:
+            try:
+                self.api.license_recheck_if_due()
+                if self.config.data.get("ui", {}).get("check_updates"):
+                    r = self.api.update_check(manual=False)
+                    if r.get("available"):
+                        self.notify("RigLab update", f"RigLab {r['version']} is ready. Open Settings → About to update.")
+            except Exception:  # noqa: BLE001
+                log.exception("quiet checks")
+            for _ in range(24 * 60):
+                if self._quitting:
+                    return
+                time.sleep(60)
 
     def weekly_check(self, quit_after: bool = False):
         """The weekly scheduled quick check: run it, then show the score as a Windows notification."""

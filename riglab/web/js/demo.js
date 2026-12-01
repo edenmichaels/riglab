@@ -125,7 +125,7 @@ class DemoApi {
     return v.toFixed(1) + " " + d.unit;
   }
   // ------------------------------------------------------------ api
-  async info() { const ui = this.uiCfg ||= this._uiLoad(); return { ui, view: ui.view || "simple", lights: window.EXPLAIN_DATA ? window.EXPLAIN_DATA.lights : {}, version: "3.12.0", admin: true, platform: "win32", demo: true, status: this.status() }; }
+  async info() { const ui = this.uiCfg ||= this._uiLoad(); return { ui, view: ui.view || "simple", lights: window.EXPLAIN_DATA ? window.EXPLAIN_DATA.lights : {}, version: "3.13.0", admin: true, platform: "win32", demo: true, status: this.status() }; }
   status() { return { "LibreHardwareMonitor": "active", "liquidctl (fan hubs / AIOs)": "active", "NVIDIA NVML": "active", psutil: "active" }; }
   async snapshot() {
     this.sample(0);
@@ -755,4 +755,60 @@ class DemoApi {
   }
   async install_windbg() { this._log("windbg", "Installed Microsoft's crash reader (WinDbg)", null, null, false); return "WinDbg installer opened in a new window."; }
   async open_url(u) { window.open(u, "_blank"); return true; }
+
+  async monthly_summary() {
+    const now = Date.now() / 1000, pts = [[now - 26 * 86400, 71], [now - 19 * 86400, 76], [now - 12 * 86400, 78], [now - 5 * 86400, 84], [now - 3600, 86]];
+    return { days: 30, checks: 5, changes: 7, undone: 1, freed: "3.4 GB", freed_bytes: 3.4e9, enough: true, score: 86, score_change: 15, points: pts, state: "good",
+      lines: ["Health score 86/100 (up 15)", "7 changes made, 1 undone", "3.4 GB cleaned up"] };
+  }
+  async capabilities() { return { gputune: { ok: true, why: "" }, fans: { ok: true, why: "" }, overlay: { ok: true, why: "" } }; }
+  async update_check() { return { available: true, version: "3.14.0", notes: "Quieter fan curves and a faster health check. (Preview - nothing is downloaded.)", msg: "RigLab 3.14.0 is ready to download." }; }
+  async update_later() { return { ok: true, msg: "OK - RigLab will remind you in a week. You can update any time in Settings → About." }; }
+  async update_download() { this._upd = Date.now(); return this.update_status(); }
+  async update_status() { const k = this._upd ? Math.min(1, (Date.now() - this._upd) / 3000) : 0; return { busy: !!this._upd && k < 1, progress: k, msg: k < 1 ? "Downloading…" : "Ready to install. RigLab will close, update, and open again.", ready: k >= 1, version: "3.14.0", notes: "" }; }
+  async update_install() { return { ok: false, msg: "Preview mode - nothing to install." }; }
+  async diagnostics_copy() { return { ok: true, text: "RigLab 3.13.0 (preview)\nWindows: Windows-11-10.0.26100\nAdmin: True\nCPU: AMD Ryzen 7 7800X3D\nGPU: NVIDIA GeForce RTX 4070 SUPER" }; }
+  async feedback_send(text) { return (text || "").trim().length < 3 ? { ok: false, error: "Type a few words first." } : { ok: true, msg: "Thanks! (Preview - nothing was sent.)" }; }
+  async privacy_list() {
+    return [["Internet speed test", "When you click Start on Speed Test", "Test data only", "speed.cloudflare.com"],
+      ["Licence activation, trial, restore, re-check", "When you click a Plan & licence button, and a weekly re-check if you have a subscription", "Your key or email, a one-way PC code, the PC's name", "RigLab licence server"],
+      ["Update check", "Only if you turn it on, or click Check now", "Nothing about you", "github.com"],
+      ["Crash reports", "Only if you turn them on", "Version, Windows version and the error - no names", "RigLab licence server"]].map(([what, when, sent, where]) => ({ what, when, sent, where }));
+  }
+  async win_minimize() { return true; }
+  async win_maximize() { return true; }
+  async win_close() { return true; }
+
+  // ---- plan & licence (demo: pretend server; nothing leaves the browser)
+  _licState() {
+    return this._lic ||= { plan: "free", status: "free", key: "", expires_at: null, days_left: null, devices: [{ machine_id: "me", name: "DEMO-PC", last_seen: Date.now() / 1000 }] };
+  }
+  _licDict() {
+    const L = this._licState(), T = window.DEMO_TIERS;
+    const pro = L.plan !== "free";
+    return { plan: L.plan, status: L.status, pro, features: pro ? [...Object.keys(T.always_free), ...Object.keys(T.free), ...Object.keys(T.pro)] : [...Object.keys(T.always_free), ...Object.keys(T.free)],
+      locked: pro ? [] : Object.keys(T.pro), limits: pro ? {} : T.free_limits, days_left: L.days_left, expires_at: L.expires_at, grace_until: null,
+      message: "", key_hint: L.key ? "…" + L.key.slice(-4) : "", machine: "DEMO-PC", online: true, tiers: T, grace_days: T.grace_days, last_check: Date.now() / 1000 };
+  }
+  async license_status() { return this._licDict(); }
+  async license_activate(key) {
+    if (!key || key.trim().length < 8) return { ok: false, error: "That doesn't look like a licence key - it's in your purchase email." };
+    Object.assign(this._licState(), { plan: key.toUpperCase().startsWith("LIFE") ? "lifetime" : "subscription", status: "active", key: key.trim().toUpperCase(), days_left: key.toUpperCase().startsWith("LIFE") ? null : 30 });
+    return { ok: true, msg: "Activated a RigLab licence on this PC", status: this._licDict() };
+  }
+  async license_trial(email) {
+    if (!(email || "").includes("@")) return { ok: false, error: "Type your email so your trial can be found again later." };
+    Object.assign(this._licState(), { plan: "trial", status: "active", key: "TRIAL-DEMO-0001", days_left: 14 });
+    return { ok: true, msg: "Started the 14-day Pro trial", status: this._licDict() };
+  }
+  async license_restore(email) {
+    if (!(email || "").includes("@")) return { ok: false, error: "Type the email you bought RigLab with." };
+    return { ok: true, msg: "If that email has a RigLab licence, we've sent the key to it. Check your inbox (and spam).", status: this._licDict() };
+  }
+  async license_refresh() { return { ok: true, msg: "", status: this._licDict() }; }
+  async license_deactivate() { Object.assign(this._licState(), { plan: "free", status: "free", key: "", days_left: null }); return { ok: true, msg: "Removed the licence from a PC", status: this._licDict() }; }
+  async license_devices() { return { ok: true, devices: this._licState().devices, limit: window.DEMO_TIERS.device_limit, this: "me" }; }
+  async license_buy() { return { ok: true, msg: "Demo: checkout would open in your browser. Try the key LIFE-DEMO-1234 to see Lifetime." }; }
+  async license_manage() { return { ok: true, msg: "Demo: your billing page would open in your browser." }; }
+  async license_recheck_if_due() { return this._licDict(); }
 }

@@ -205,7 +205,7 @@ function displayCard(c) {
   const box = h("div.card#display", { "data-anchor": "display" });
   const draw = () => {
     const cur = Theme.cur;
-    box.replaceChildren(cardHead("Display", "monitor"),
+    box.replaceChildren(cardHead("Display", "monitor"), viewRow(),
       h("div.opt", h("div", h("div.t", "Text size"), h("div.d", "Makes all text, buttons and cards bigger or smaller. Also on the Aa button at the top.")),
         h("div.seg", TEXT_SIZES.map(([v, l]) => h("button" + (+cur.text_scale === v ? ".on" : ""), { "aria-pressed": +cur.text_scale === v,
           onclick: () => { ui.text_scale = v; Theme.set({ text_scale: v }); draw(); } }, l)))),
@@ -240,23 +240,79 @@ function helpCard() {
 }
 
 function creditsList() {
+  const how = { bundled: "included", separate: "separate program", download: "downloaded when you click Install", build: "used to build the installer" };
   return details("Credits and licences", h("div.small", { style: { lineHeight: 1.7 } },
-    THEMES.filter(([, , c]) => /licen/i.test(c)).map(([, n, c]) => h("div", h("b", n), " - ", c)),
-    h("div.muted", "All theme palettes are used under the MIT licence, which allows use in commercial software with credit."),
-    h("div", { style: { marginTop: "6px" } }, h("b", "Icons"), " - the Undo, star, back-arrow and help icons are from Lucide (lucide.dev), ISC licence. Other icons are RigLab's own."),
-    h("div", h("b", "Speed test"), " - uses Cloudflare's speed test servers (speed.cloudflare.com).")));
+    (window.CREDITS || []).map(c => h("div", h("b", c.name), ` - ${c.licence}, ${how[c.how] || c.how}`, c.note ? h("span.muted", ` (${c.note})`) : null)),
+    THEMES.filter(([, , c]) => /licen/i.test(c)).map(([, n, c]) => h("div.muted", n + " - " + c)),
+    h("div", { style: { marginTop: "6px" } }, h("b", "Speed test"), " - uses Cloudflare's speed test servers (speed.cloudflare.com)."),
+    h("div.muted", "Full licence texts: docs/THIRD-PARTY-LICENCES.md in RigLab's folder and on the website.")));
 }
 
-function viewCard() {
-  const box = h("div.card.glow", { "data-anchor": "view" });
+/* About → updates, crash reports, diagnostics, feedback and "what uses the internet" */
+function supportBits() {
+  const ui = () => (App.info.ui ||= {});
+  const upd = h("div.small.muted", "");
+  const check = async () => {
+    upd.textContent = "Checking…";
+    const r = await App.api.update_check(true);
+    upd.replaceChildren(r.msg || "");
+    if (r.available) upd.append(h("div.mt", h("div", r.notes || ""), h("div.row.mt", { style: { gap: "8px" } },
+      h("button.btn.sm", { onclick: async () => { const x = await App.api.update_later(); toast(x.msg); } }, "Update later"),
+      h("button.btn.sm.primary", { onclick: () => download() }, icon("download"), "Download and install"))));
+  };
+  const download = async () => {
+    await App.api.update_download();
+    const poll = async () => {
+      const s = await App.api.update_status();
+      upd.textContent = s.msg + (s.busy ? ` ${Math.round(s.progress * 100)}%` : "");
+      if (s.busy) setTimeout(poll, 700);
+      else if (s.ready) upd.append(h("div.mt", h("button.btn.sm.primary", { onclick: async () => { const r = await App.api.update_install(); toast(r.msg, !r.ok); } }, "Install now")));
+    };
+    poll();
+  };
+  const fb = async () => {
+    const ta = h("textarea.inp", { rows: 5, placeholder: "What happened, or what would you like?", style: { width: "100%" }, "aria-label": "Your feedback" });
+    const cb = h("input", { type: "checkbox", id: "fb-diag" });
+    const ok = await modal({ title: "Send feedback", body: h("div", ta, h("label.row.mt", { style: { gap: "8px" } }, cb, "Include diagnostic info (no names or files)")),
+      buttons: [{ label: "Cancel", value: false }, { label: "Send", value: true, cls: "primary" }] });
+    if (!ok) return;
+    const r = await App.api.feedback_send(ta.value, cb.checked);
+    toast(r.ok ? r.msg : r.error, !r.ok);
+  };
+  const copy = async () => {
+    const r = await App.api.diagnostics_copy();
+    try { await navigator.clipboard.writeText(r.text); toast("Diagnostic info copied - paste it into an email or message."); }
+    catch { modal({ title: "Diagnostic info", body: h("pre.small", { style: { whiteSpace: "pre-wrap", userSelect: "text" } }, r.text) }); }
+  };
+  const net = async () => {
+    const list = await App.api.privacy_list();
+    modal({ title: "What uses the internet", cls: "wide", body: h("div",
+      h("p.small.muted", "RigLab works offline. These only run when you click them or turn them on. No ads, no tracking."),
+      h("table.tbl.small", h("thead", h("tr", h("th", "What"), h("th", "When"), h("th", "What's sent"), h("th", "Where"))),
+        h("tbody", list.map(x => h("tr", h("td", x.what), h("td", x.when), h("td", x.sent), h("td", x.where)))))) });
+  };
+  return [
+    h("div.opt", h("div", h("div.t", "Check for updates"), h("div.d", "Once a day, RigLab checks for a new version and tells you. Off until you turn it on.")),
+      switchEl(!!ui().check_updates, async (v) => { ui().check_updates = v; await App.api.ui_set({ check_updates: v }); })),
+    h("div.row.wrap", { style: { gap: "8px" } }, h("button.btn.sm", { onclick: check }, icon("update"), "Check now")), upd,
+    h("div.opt.mt", h("div", h("div.t", "Send crash reports"), h("div.d", "If RigLab hits an error, send the error (no names, files or settings) so it can be fixed. Off until you turn it on.")),
+      switchEl(!!ui().crash_reports, async (v) => { ui().crash_reports = v; await App.api.ui_set({ crash_reports: v }); })),
+    h("div.row.wrap.mt", { style: { gap: "8px" } },
+      h("button.btn.sm", { onclick: copy }, icon("copy"), "Copy diagnostic info"),
+      h("button.btn.sm", { onclick: fb }, icon("mail"), "Send feedback"),
+      h("button.btn.sm", { onclick: net }, icon("globe"), "What uses the internet"))];
+}
+
+/* "How much detail?" is one row of the Display card (it used to be its own card): the same switch as the top bar */
+function viewRow() {
+  const box = h("div.opt", { "data-anchor": "view" });
   const draw = () => {
     const S = isSimple();
-    const b = (v, l) => h("button" + ((v === "simple") === S ? ".on" : ""), { "aria-pressed": (v === "simple") === S, onclick: () => setView(v) }, l);
-    box.replaceChildren(cardHead("How much detail?", "sliders"),
-      h("div.row.wrap", { style: { gap: "16px" } }, h("div.seg", b("simple", "Simple"), b("advanced", "Advanced")),
-        h("div.small.muted", { style: { flex: 1, minWidth: "240px" } }, S
-          ? "Simple shows plain words and green / yellow / red lights, and hides risky settings. Nothing is removed - switch to Advanced to see everything."
-          : "Advanced shows every sensor, voltage, clock speed and hardware detail, plus overclocking, stress tests and risky tweaks.")));
+    const b = (v, l) => h("button" + ((v === "simple") === S ? ".on" : ""), { "aria-pressed": (v === "simple") === S, onclick: async () => { await setView(v); } }, l);
+    box.replaceChildren(h("div", h("div.t", "How much detail?"), h("div.d", S
+      ? "Simple: plain words and traffic lights, risky settings hidden. Also at the top of every page."
+      : "Advanced: every sensor, setting and technical detail. Also at the top of every page.")),
+      h("div.seg", b("simple", "Simple"), b("advanced", "Advanced")));
   };
   draw();
   return box;
@@ -266,10 +322,9 @@ App.pages.settings = {
   async render(el) {
     const c = await App.api.settings();
     const a = c.alerts, S = isSimple();
-    const save = async () => { await App.api.save_settings(c); try { App.info = await App.api.info(); } catch { /* keep old */ } toast("Settings saved"); };
-    el.append(pageHead("Settings", null, h("button.btn.primary", { onclick: save }, icon("check"), "Save")));
-    el.append(viewCard());
-    el.append(h("div.mt", displayCard(c)));
+    const save = async () => { await App.api.save_settings(c); try { App.info = await App.api.info(); } catch { /* keep old */ } };
+    el.append(pageHead("Settings", null));
+    el.append(displayCard(c));
     const general = [
       h("div.opt", h("div", h("div.t", S ? "Keep RigLab running when I close the window" : "Keep running in the tray"), h("div.d", S ? "Temperature warnings and your fan settings keep working. RigLab sits by the clock." : "Closing the window keeps alerts and fan curves working.")), switchEl(c.minimize_to_tray, v => { c.minimize_to_tray = v; })),
       h("div.opt", h("div", h("div.t", S ? "Start hidden by the clock" : "Start minimised")), switchEl(c.start_minimized, v => { c.start_minimized = v; }))];
@@ -293,8 +348,8 @@ App.pages.settings = {
               sliderRow("Graphics card", 60, 100, a.gpu_temp_max, 1, "°C", v => { a.gpu_temp_max = v; }),
               sliderRow("Drives", 40, 80, a.drive_temp_max, 1, "°C", v => { a.drive_temp_max = v; })))),
         h("div.card", cardHead("General", "gear"), ...general, details("Technical settings", ...technical)),
-        h("div.card", cardHead("About", "info"), ...about, creditsList()),
-        helpCard()));
+        h("div.card", cardHead("About", "info"), ...about, ...supportBits(), creditsList()),
+        helpCard()), applyBar(save));
       return;
     }
     el.append(h("div.grid.g2.mt",
@@ -305,7 +360,7 @@ App.pages.settings = {
           sliderRow("GPU", 60, 100, a.gpu_temp_max, 1, "°C", v => { a.gpu_temp_max = v; }),
           sliderRow("Drives", 40, 80, a.drive_temp_max, 1, "°C", v => { a.drive_temp_max = v; }))),
       h("div.card", cardHead("General", "gear"), ...general, ...technical),
-      h("div.card", cardHead("About", "info"), ...about, creditsList()),
-      helpCard()));
+      h("div.card", cardHead("About", "info"), ...about, ...supportBits(), creditsList()),
+      helpCard()), applyBar(save));
   },
 };

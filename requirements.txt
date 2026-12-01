@@ -5,6 +5,6 @@ psutil>=5.9
 numpy>=1.26
 pythonnet>=3.0.3
 nvidia-ml-py>=12.535
-openrgb-python>=0.3.0
 liquidctl>=1.13
 hidapi
+cryptography>=42

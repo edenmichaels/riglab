@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 
 APP_NAME = "RigLab"
-APP_VERSION = "3.12.0"
+APP_VERSION = "3.13.0"
 
 
 def app_dir() -> Path:

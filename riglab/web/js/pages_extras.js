@@ -131,35 +131,65 @@ const Pins = {
 
 function toolTile(f, { onPin } = {}) {
   const S = isSimple(), adv = S && f.simple.link, t = f.tile;
-  const pinned = Pins.has(f.id);
+  const pinned = Pins.has(f.id), cap = (App.caps || {})[f.id];
   const star = h("button.tile-star" + (pinned ? ".on" : ""), { title: pinned ? "Remove from Home" : "Add to Home", "aria-pressed": pinned,
     "aria-label": (pinned ? "Unpin " : "Pin ") + t.short + (pinned ? " from Home" : " to Home"),
     onclick: async (e) => { e.stopPropagation(); if (await Pins.toggle(f.id)) { if (onPin) onPin(); else star.replaceWith(toolTile(f).querySelector(".tile-star")); } } }, icon("star"));
   return h("div.tile" + (adv ? ".tile-adv" : ""), { role: "button", tabIndex: 0, "data-tool": f.id, title: adv ? "An advanced feature - opens in Advanced view" : t.desc,
     onclick: () => openFeature(f), onkeydown: (e) => { if (e.key === "Enter") openFeature(f); } },
     star, h("div.tile-icon", icon(t.icon)), h("div.tile-name", t.short), h("div.tile-desc", t.desc),
+    cap && !cap.ok ? h("div.tile-na", { title: cap.why }, dot("none"), " Not supported on your PC") : null,
     adv ? h("div.tile-adv-tag", "Advanced view →") : null);
 }
 
+/* 3.13: tools are grouped (window.TOOL_GROUPS). A row of group buttons picks one group or "All"; the choice is
+   remembered (ui.tools_group). Favourites (the starred tools - the same ones Home shows) sit at the top. The search
+   box looks across every group. Simple view still marks the technical tools "opens in Advanced view". */
 App.pages.tools = {
   render(el) {
     this.el = el;
-    const S = isSimple(), F = (window.FEATURES || []).filter(f => f.tile);
-    el.append(plainHead("Tools", "Everything RigLab can do. Tap a tool to open it. Tap the star to put it on Home.",
-      "Tools", "Every tool. The star pins it to Home (up to 4)."));
-    const everyday = F.filter(f => !f.simple.link), advanced = F.filter(f => f.simple.link);
-    const draw = () => this.grid.replaceChildren(
-      h("div.tile-grid", everyday.map(f => toolTile(f, { onPin: draw }))),
-      h("h2.home-h2.mt", S ? "Advanced tools" : "More tools"),
-      S ? h("div.small.muted", { style: { margin: "-4px 0 12px" } }, "These are more technical, so they open in Advanced view. You can switch back any time.") : null,
-      h("div.tile-grid", advanced.map(f => toolTile(f, { onPin: draw }))));
+    const F = (window.FEATURES || []).filter(f => f.tile), G = window.TOOL_GROUPS || [];
+    el.append(plainHead("Tools", "Everything RigLab can do, in groups. Tap a tool to open it. Tap the star to make it a favourite (it shows on Home too).",
+      "Tools", "Grouped tools. Star = favourite (shown on Home, up to 4). Search looks in every group."));
+    const ui = () => (App.info.ui ||= {});
+    let group = G.some(g => g.id === ui().tools_group) ? ui().tools_group : "all", q = "";
+    const search = h("input.inp.tools-search", { type: "search", placeholder: "Search tools…", "aria-label": "Search tools",
+      oninput: (e) => { q = e.target.value.trim().toLowerCase(); draw(); } });
+    const chips = h("div.group-chips", { role: "tablist", "aria-label": "Tool groups" });
+    const pick = (id) => { group = id; ui().tools_group = id; try { App.api.ui_set({ tools_group: id }); } catch { /* preview */ } draw(); };
+    const drawChips = () => chips.replaceChildren(...[{ id: "all", name: "All", icon: "grid" }, ...G].map(g =>
+      h("button.chip" + (group === g.id ? ".on" : ""), { role: "tab", "aria-selected": group === g.id, title: g.desc || "Every tool", onclick: () => pick(g.id) }, icon(g.icon), g.name)));
+    const match = (f) => !q || (f.name + " " + f.keywords + " " + f.tile.short + " " + f.tile.desc).toLowerCase().includes(q);
+    const grid = (list) => h("div.tile-grid", list.map(f => toolTile(f, { onPin: draw })));
+    const draw = () => {
+      drawChips();
+      const favs = Pins.get().map(id => F.find(f => f.id === id)).filter(Boolean).filter(match);
+      const parts = [];
+      if (favs.length && !q) parts.push(h("h2.home-h2", icon("star"), " Favourites"), grid(favs));
+      const groups = q || group === "all" ? G : G.filter(g => g.id === group);
+      for (const g of groups) {
+        const list = F.filter(f => f.group === g.id && match(f));
+        if (!list.length) continue;
+        parts.push(h("section.tool-group", { "data-group": g.id },
+          h("h2.home-h2.mt", icon(g.icon), " " + g.name, h("span.small.muted", { style: { marginLeft: "10px", fontWeight: 400 } }, g.desc)), grid(list)));
+      }
+      if (!parts.length) parts.push(emptyState("search", `No tools match "${q}".`, "Try a shorter word, like fan, clean or speed."));
+      this.grid.replaceChildren(...parts);
+    };
+    if (!App.caps) App.api.capabilities().then(c => { App.caps = c || {}; if (document.body.contains(el)) draw(); }).catch(() => { App.caps = {}; });
     this.grid = h("div");
-    el.append(this.grid);
+    el.append(h("div.row.wrap.tools-bar", { style: { gap: "12px", alignItems: "center" } }, chips, search), this.grid);
     draw();
   },
 };
 
 // =================================================================== Themes
+/* a plain on/off row for appearance choices (no risk, so no ⓘ card) */
+function prefRow(title, desc, checked, set) {
+  return h("div.opt", h("div", h("div.t", title), h("div.d", desc)),
+    switchEl(!!checked, async (v) => { try { await set(v); } catch (e) { toast(String(e), true); } }));
+}
+
 App.pages.themes = {
   render(el) {
     el.append(plainHead("Themes", "Pick how RigLab looks. Changes apply straight away and are saved. Green, yellow and red stay easy to read in every theme.",
@@ -187,6 +217,25 @@ App.pages.themes = {
               style: { background: k === "theme" ? `linear-gradient(135deg, ${pal[0]} 50%, ${pal[1]} 50%)` : `linear-gradient(135deg, ${pal[0]}, ${pal[1]})` },
               onclick: () => { ui().accent = k; Theme.set({ accent: k }); } }), h("div.small.muted", { style: { marginTop: "4px" } }, k === "theme" ? "Theme's own" : l));
           }))),
+        h("div.card.mt", cardHead("Style and effects", "sparkle"),
+          h("div.sub", "All of these are light on your PC and stop while RigLab is minimised. 'Reduce animations' (Aa menu) makes them all still."),
+          prefRow("Glass cards", "See-through cards over a slow colour background. Uses solid cards on low-power PCs.", ui().style === "glass", async (v) => {
+            ui().style = v ? "glass" : "solid"; await App.api.ui_set({ style: ui().style }); const g = Glass.apply();
+            if (g.weak) toast("Your PC is low-power, so RigLab keeps solid cards to stay fast.");
+          }),
+          prefRow("Match app colour to my lighting", "The highlight colour slowly follows your RGB lighting. Green, yellow and red never change, and text stays readable.", !!ui().accent_follow, async (v) => {
+            if (v) { const st = await Plan.load(); if (st && st.locked && st.locked.includes("accent_lighting")) { showUpgrade("accent_lighting"); draw(); return; } }
+            ui().accent_follow = v; await App.api.ui_set({ accent_follow: v }); AccentFollow.start();
+          }),
+          prefRow("Live rig picture on Home", "A drawing of your PC that glows with your current lighting.", ui().rig_preview !== false, async (v) => {
+            ui().rig_preview = v; await App.api.ui_set({ rig_preview: v });
+          }),
+          prefRow("Logo when RigLab opens", "A short animated logo while RigLab starts. Click to skip it.", (() => { try { return localStorage.getItem("riglab.splash") !== "off"; } catch { return true; } })(), (v) => {
+            try { localStorage.setItem("riglab.splash", v ? "on" : "off"); } catch { /* preview */ }
+          }),
+          App.demo ? null : prefRow("RigLab's own title bar", "Puts the window buttons in RigLab's top bar. Windows Snap (dragging to a screen edge) only works with the normal title bar. Restart RigLab to see it.", !!ui().titlebar, async (v) => {
+            ui().titlebar = v; await App.api.ui_set({ titlebar: v }); toast("Restart RigLab to switch title bars.");
+          })),
         h("div.card.mt", cardHead("How the status colours look in this theme", "info"), colourKey({ risk: true, label: "Show the colour and risk key" }),
           h("div.small.muted", { style: { marginTop: "8px" } }, "Theme palettes are used under the MIT licence. Credits are in Settings → About.")));
     };

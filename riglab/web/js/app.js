@@ -58,6 +58,7 @@ function drawTopbar() {
     infoTip("Simple view uses plain words and hides risky settings. Advanced view shows every sensor, setting and technical detail. Nothing is removed in Simple view - switch any time."),
     h("button.btn.sm.aa", { title: "Text size", "aria-label": "Text size", onclick: (e) => textSizeMenu(e.currentTarget) },
       h("span", { style: { fontSize: "11px" } }, "A"), h("span", { style: { fontSize: "16px", fontWeight: 700 } }, "a"))].filter(Boolean));
+  TitleBar.decorate(box);
 }
 
 /* ------------------------------------------------------------------ search (top bar): jump to any tool or setting */
@@ -195,6 +196,11 @@ function go(id, opts = {}) {
   App.pageId = id;
   try { localStorage.setItem("riglab.page", id); } catch { /* storage may be off */ }
   const r = P.render(el);
+  if (r && typeof r.then === "function") {                // slow page: show grey placeholder cards until it's ready
+    const sk = h("div.skeleton-wrap", { "aria-hidden": "true" }, h("div.skeleton.sk-title"), h("div.skeleton.sk-card"), h("div.skeleton.sk-card.short"));
+    const t = setTimeout(() => { if (el.isConnected) el.append(sk); }, 120);      // fast pages never flash it
+    r.finally(() => { clearTimeout(t); sk.remove(); });
+  }
   const tip = typeof Tips !== "undefined" ? Tips.banner(id) : null;
   if (tip) el.prepend(tip);
   if (sectionOf(id) === "settings") el.prepend(settingsTabs(id));            // General | Themes | RigLab setup
@@ -244,11 +250,13 @@ async function refreshHealth() {
   } catch { return []; }
 }
 
-const WEB_VERSION = "3.12.0";      // must match APP_VERSION in riglab/core/config.py (checked by a test)
+const WEB_VERSION = "3.13.0";      // must match APP_VERSION in riglab/core/config.py (checked by a test)
 
 async function start() {
+  Splash.show();
   if (window.pywebview && window.pywebview.api) { App.api = window.pywebview.api; }
   else { App.api = new DemoApi(); App.demo = true; }
+  App.api = wrapApi(App.api);          // a Pro-only reply ({locked}) opens the one friendly upgrade sheet
   App.info = await App.api.info();
   const ui = App.info.ui || {};
   Theme.apply({ theme: ui.theme || Theme.cur.theme, accent: ui.accent || Theme.cur.accent, text_scale: ui.text_scale || 1, reduce_motion: !!ui.reduce_motion });
@@ -263,8 +271,12 @@ async function start() {
   let first = start;
   if (start === "last") { try { first = localStorage.getItem("riglab.page") || "home"; } catch { first = "home"; } }
   App.snap = await App.api.snapshot();
+  Glass.apply();
+  AccentFollow.start();
   go(App.pages[first] ? first : "home");
-  if (!ui.tour_done) setTimeout(() => Tour.start(), 900);      // first launch: show the walkthrough once
+  Splash.hide();
+  if (!ui.welcome_done && !ui.tour_done) setTimeout(() => Welcome.start(), 400);   // first launch: welcome, plan, tour
+  else if (!ui.tour_done) setTimeout(() => Tour.start(), 900);
   loop();
   refreshHealth();
   setInterval(refreshHealth, 15000);

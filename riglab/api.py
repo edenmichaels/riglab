@@ -18,6 +18,7 @@ from datetime import datetime, timezone
 
 from .core import bench, crashes, diagnostics, explain, health, healthcheck, lhm_setup, netspeed, oc, pcinfo, presets, report, schedule, storage, sysinfo, tweaks
 from .core.changes import ChangeLog
+from .core import license as lic, licclient
 from .core.config import APP_VERSION, app_dir
 from .core.fans import PRESETS
 from .core import fx, gpuresults, gpusetup, gputune, ledmap, overlay, presentmon
@@ -58,12 +59,35 @@ class Api:
         self._net = None              # internet speed test job
         self._net_hist = netspeed.History()
         self.startup_notes_list = []
+        self._lic = licclient.Client()
+        from .core import updates
+        self._upd = updates.Updater(self._cfg.data.setdefault("updates", {}))
 
     # ------------------------------------------------------------------ general
     def info(self):
         return {"version": APP_VERSION, "admin": tweaks.is_admin(), "platform": sys.platform,
                 "status": dict(self._hub.status), "demo": False, "ui": self._cfg.data.get("ui", {}),
-                "view": self._cfg.data.get("ui", {}).get("view", "simple"), "lights": explain.lights(self._cfg.data.get("alerts"))}
+                "view": self._cfg.data.get("ui", {}).get("view", "simple"), "lights": explain.lights(self._cfg.data.get("alerts")),
+                "frameless": bool(getattr(self._app, "frameless", False))}
+
+    # ------------------------------------------------------------------ custom title bar buttons
+    def win_minimize(self):
+        self._app.window.minimize()
+        return True
+
+    def win_maximize(self):
+        w = self._app.window
+        if getattr(self, "_maxed", False):
+            w.restore()
+        else:
+            w.maximize()
+        self._maxed = not getattr(self, "_maxed", False)
+        return True
+
+    def win_close(self):
+        if self._app._on_closing():            # same as the Windows X: hides to the tray, or quits
+            self._app.quit()
+        return True
 
     def ui_set(self, values):
         """Appearance + start page (saved immediately, no Save button needed). Theme, colour, text size and
@@ -266,6 +290,8 @@ class Api:
         return self._gpu.state()
 
     def gpu_tune_apply(self, values):
+        if (lk := self._locked("gpu_tune")):
+            return lk
         res = self._gpu.apply({k: v for k, v in values.items()})
         good = [k for k, v in (res or {}).items() if v == "ok"]
         if good:
@@ -333,6 +359,8 @@ class Api:
 
     def overlay_set(self, values):
         """Overlay settings panel: applies straight away (no Save button). Position is only changed by dragging."""
+        if (values or {}).get("enabled") and (lk := self._locked("overlay")):     # turning it off always works
+            return lk
         o = self._cfg["overlay"]
         new = dict(o)
         for k, v in (values or {}).items():
@@ -501,6 +529,8 @@ class Api:
         return {"ok": ok, **oc.cpu_windows_settings()}
 
     def oc_validate(self, step_id, kind, minutes=10, title=""):
+        if (lk := self._locked("oc_validate")):
+            return lk
         """Run the right test for a step, then mark it passed/failed (also checks Event Viewer for WHEA /
         driver resets that happened during the test)."""
         if self._stress.running:
@@ -584,6 +614,8 @@ class Api:
         return self._crash_cache
 
     def crash_analyze(self, path):
+        if (lk := self._locked("crash_analyze")):
+            return lk
         job = self._dumps.start(path)
         return {k: job[k] for k in ("state", "error", "result")}
 
@@ -871,6 +903,8 @@ class Api:
         return {"tweaks": out, "plans": plans, "gpu": gpu, "startup": startup, "admin": tweaks.is_admin()}
 
     def tweak_set(self, tid, on, source="you"):
+        if on and (lk := self._locked("tweaks")):        # turning a tweak OFF (back to Windows default) is always allowed
+            return lk
         t = self._tweaks[tid]
         try:
             before = t.get()
@@ -967,7 +1001,7 @@ class Api:
     def junk(self, clean=False):
         b, n = tweaks.clean_junk() if clean else tweaks.scan_junk()
         if clean:
-            self._log("junk", f"Freed {_size(b)} of temporary files", undo=False, detail=f"{n} files")
+            self._log("junk", f"Freed {_size(b)} of temporary files", undo=False, detail=f"{n} files", after={"bytes": b})
         return {"bytes": b, "files": n}
 
     # ------------------------------------------------------------------ presets (Home)
@@ -1243,7 +1277,7 @@ class Api:
         if sys.platform != "win32":
             return {"ok": False, "msg": "Windows only"}
         b, n = storage.clean_folder(storage.update_cache_dir(), older_than_days=10)
-        self._log("update_cache", f"Removed {_size(b)} of old Windows update downloads", undo=False, detail=f"{n} files")
+        self._log("update_cache", f"Removed {_size(b)} of old Windows update downloads", undo=False, detail=f"{n} files", after={"bytes": b})
         return {"ok": True, "bytes": b, "files": n, "msg": f"Freed {_size(b)}"}
 
     # ------------------------------------------------------------------ internet speed test
@@ -1390,6 +1424,11 @@ class Api:
     def changes_list(self):
         return self._changes.list()
 
+    def monthly_summary(self):
+        """The "Your month" card on Home: health, changes and clean-up over the last 30 days."""
+        from .core.summary import monthly
+        return monthly(self._health.history, self._changes.entries)
+
     def changes_summary(self):
         """For the Undo button in the top bar."""
         return self._changes.summary()
@@ -1510,6 +1549,147 @@ class Api:
         webbrowser.open(url)
         return True
 
+    # ------------------------------------------------------------------ what this PC supports
+    def capabilities(self):
+        """Per tool: can it work on this PC? Tools that can't still open (to explain why) but are marked
+        "Not supported on your PC" on the Tools grid, in plain words."""
+        return capabilities_for(self._hub.latest.sensors.values(), sys.platform == "win32", self._hub.status,
+                                self._light.devices() if hasattr(self._light, "devices") else None)
+
+    # ------------------------------------------------------------------ updates, diagnostics, feedback, privacy
+    def update_check(self, manual=True):
+        r = self._upd.check(manual=bool(manual))
+        self._cfg.save()
+        return r
+
+    def update_later(self):
+        self._upd.later()
+        self._cfg.save()
+        return {"ok": True, "msg": "OK - RigLab will remind you in a week. You can update any time in Settings → About."}
+
+    def update_download(self):
+        self._upd.download()
+        return self.update_status()
+
+    def update_status(self):
+        u = self._upd
+        return {"busy": u.busy, "progress": round(u.progress, 3), "msg": u.msg, "ready": bool(u.file),
+                "version": (u.found or {}).get("version"), "notes": (u.found or {}).get("notes", "")}
+
+    def update_install(self):
+        if self._upd.install():
+            threading.Timer(1.5, self._app.quit).start()
+            return {"ok": True, "msg": "Updating - RigLab will open again in a moment."}
+        return {"ok": False, "msg": "Download the update first."}
+
+    def diagnostics_copy(self):
+        """'Copy diagnostic info': plain text the screens copy to the clipboard. Names and paths are removed."""
+        from .core import crashreport
+        info = self.info()
+        inv = self._inventory_cache or {}
+        sec = inv.get("sections", {}) if isinstance(inv, dict) else {}
+        pick = lambda k, f: ((sec.get(k) or [{}])[0] or {}).get(f, "")  # noqa: E731
+        info.update(cpu=pick("Processor", "Model"), gpu=pick("Graphics", "Model"), board=pick("Motherboard", "Model"))
+        return {"ok": True, "text": crashreport.diagnostic_text(info)}
+
+    def feedback_send(self, text, include_diag=False):
+        text = (text or "").strip()
+        if len(text) < 3:
+            return {"ok": False, "error": "Type a few words first."}
+        body = text + ("\n\n---\n" + self.diagnostics_copy()["text"] if include_diag else "")
+        if licclient.SERVER:
+            try:
+                licclient._post("/v1/feedback", {"text": body[:8000], "app": APP_VERSION})
+                return {"ok": True, "msg": "Thanks! Your feedback was sent."}
+            except licclient.ServerError:
+                pass
+        import urllib.parse
+        webbrowser.open("mailto:" + SUPPORT_EMAIL + "?subject=" + urllib.parse.quote("RigLab feedback")
+                        + "&body=" + urllib.parse.quote(body[:1800]))
+        return {"ok": True, "msg": "Your email app opened with the message - press Send there."}
+
+    def privacy_list(self):
+        from .core.privacy import INTERNET_USES
+        return [{"what": a, "when": b, "sent": c, "where": d} for a, b, c, d in INTERNET_USES]
+
+    # ------------------------------------------------------------------ plan & licence
+    # Free / Pro is decided in riglab/tiers.json. Safety (monitoring, alerts, resets, stopping tests, manual fans,
+    # Undo) is never checked here - it's always free and works offline.
+    def _ent(self):
+        return self._lic.store.entitlements()
+
+    def _locked(self, feature):
+        """None if allowed, else a reply the screens turn into the friendly upgrade sheet (no nagging)."""
+        if self._ent().has(feature):
+            return None
+        return {"ok": False, "locked": feature, "error": "This is a RigLab Pro feature: " + lic.TIERS["pro"].get(feature, feature)}
+
+    def license_status(self):
+        e = self._ent().to_dict()
+        m = self._lic.store.meta()
+        key = m.get("key") or ""
+        e.update({"key_hint": ("…" + key[-4:]) if key else "", "machine": lic.machine_name(),
+                  "online": bool(licclient.SERVER), "tiers": lic.TIERS, "grace_days": lic.GRACE_DAYS,
+                  "last_check": m.get("last_check")})
+        return e
+
+    def _lic_call(self, fn, *a, done=""):
+        try:
+            r = fn(*a) or {}
+        except (licclient.ServerError, lic.LicenseError) as e:
+            return {"ok": False, "error": str(e)}
+        st = self.license_status()
+        if done:
+            self._log("licence", done)
+        return {"ok": True, "msg": r.get("message") or done, "status": st}
+
+    def license_activate(self, key):
+        return self._lic_call(self._lic.activate, key, done="Activated a RigLab licence on this PC")
+
+    def license_trial(self, email):
+        return self._lic_call(self._lic.start_trial, email, done="Started the 14-day Pro trial")
+
+    def license_restore(self, email):
+        r = self._lic_call(self._lic.restore, email)
+        if r.get("ok"):
+            r["msg"] = "If that email has a RigLab licence, we've sent the key to it. Check your inbox (and spam)."
+        return r
+
+    def license_refresh(self):
+        return self._lic_call(self._lic.refresh)
+
+    def license_deactivate(self, machine_id=None):
+        return self._lic_call(self._lic.deactivate, machine_id, done="Removed the licence from a PC")
+
+    def license_devices(self):
+        try:
+            return {"ok": True, "devices": self._lic.devices(), "limit": lic.TIERS["device_limit"], "this": lic.machine_id()}
+        except licclient.ServerError as e:
+            return {"ok": False, "error": str(e), "devices": []}
+
+    def license_buy(self, plan):
+        try:
+            webbrowser.open(self._lic.checkout_url(plan))
+            return {"ok": True, "msg": "Checkout opened in your browser. Your key arrives by email straight after."}
+        except licclient.ServerError as e:
+            return {"ok": False, "error": str(e)}
+
+    def license_manage(self):
+        try:
+            webbrowser.open(self._lic.portal_url())
+            return {"ok": True, "msg": "Opened your billing page (change card, cancel, invoices)."}
+        except licclient.ServerError as e:
+            return {"ok": False, "error": str(e)}
+
+    def license_recheck_if_due(self):
+        """Called quietly about once a day: refreshes a subscription weekly. Offline = nothing happens."""
+        if self._lic.due_for_recheck():
+            try:
+                self._lic.refresh()
+            except (licclient.ServerError, lic.LicenseError):
+                pass
+        return self._ent().to_dict()
+
 
 _FIX_NAMES = {"redownload_lhm": "downloaded the sensor reader", "connect_openrgb": "started the lighting service",
               "restart_admin": "restarted RigLab as administrator", "retry_lhm": "retried the sensor reader"}
@@ -1550,7 +1730,8 @@ OVERLAY_KEYS = ("enabled", "stats", "layout", "size", "opacity", "text_color", "
 
 
 APPEARANCE_KEYS = {"theme": "theme", "accent": "highlight colour", "text_scale": "text size", "reduce_motion": "animations",
-                   "pins": "tools pinned to Home"}
+                   "pins": "tools pinned to Home", "style": "card style", "accent_follow": "colours follow lighting",
+                   "titlebar": "title bar"}
 SETTING_NAMES = {"alerts": "too-hot warnings", "logging": "logging", "openrgb": "lighting service", "liquidctl": "fan hubs",
                  "minimize_to_tray": "keep running", "poll_interval_ms": "sensor refresh", "start_minimized": "start hidden"}
 THEME_IDS = ("dark", "light", "system", "dracula", "nord", "catppuccin", "gruvbox", "solarized", "tokyo", "onedark", "contrast")
@@ -1558,6 +1739,30 @@ ACCENTS = ("theme", "cyan", "violet", "emerald", "amber", "crimson", "ocean", "m
 TEXT_SCALES = (0.8, 1, 1.25, 1.5)
 
 
+def capabilities_for(sensors, windows: bool, status: dict, light_devices=None) -> dict:
+    sensors = list(sensors)
+    types = {getattr(x, "hw_type", "") for x in sensors}
+    gpu = any(t.startswith("Gpu") for t in types)
+    fans = any(getattr(x, "controllable", False) for x in sensors)
+    no = lambda why: {"ok": False, "why": why}  # noqa: E731
+    yes = {"ok": True, "why": ""}
+    sensors_ok = bool(sensors)
+    out = {
+        "gputune": yes if gpu else no("No graphics card RigLab can tune was found (it needs an NVIDIA, AMD or Intel Arc card)."),
+        "gpu_power": yes if gpu else no("No graphics card was found."),
+        "fans": yes if fans else no("RigLab can't control any fans on this PC - your motherboard may not allow it. "
+                                    "You can still see fan speeds."),
+        "fan_manual": yes if fans else no("RigLab can't control any fans on this PC."),
+        "overlay": yes if windows else no("The in-game overlay needs Windows 10 or 11."),
+        "crashes": yes if windows else no("Crash checks need Windows."),
+        "sensors": yes if sensors_ok else no("No sensors were found yet - open RigLab setup to fix the sensor reader."),
+    }
+    if light_devices is not None and not light_devices:
+        out["lighting"] = no("No RGB lights were found on this PC.")
+    return out
+
+
+SUPPORT_EMAIL = "support@riglab.app"      # change to your real support address (docs/LAUNCH-GUIDE.md)
 MAX_PINS = 4
 DEFAULT_PINS = ["netspeed", "storage", "fans", "overlay"]
 
@@ -1582,6 +1787,13 @@ def ui_values(values: dict) -> dict:
             out[k] = v
         elif k == "tips_hidden" and isinstance(v, list):
             out[k] = [str(x)[:40] for x in v][:100]
+        elif k == "tools_group" and isinstance(v, str) and len(v) < 30:
+            out[k] = v
+        elif k == "style" and v in ("solid", "glass"):
+            out[k] = v
+        elif k in ("accent_follow", "titlebar", "welcome_done", "splash", "rig_preview", "sparklines", "check_updates",
+                   "crash_reports") and isinstance(v, bool):
+            out[k] = v
         elif k == "pins" and isinstance(v, list):          # tools pinned to Home (up to 4, no repeats)
             out[k] = list(dict.fromkeys(str(x)[:40] for x in v if isinstance(x, str) and x.strip()))[:MAX_PINS]
     return out

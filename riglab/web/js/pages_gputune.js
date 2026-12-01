@@ -168,7 +168,7 @@ const GpuTune = {
     this.applyBar.replaceChildren(
       h("span.act", h("button.btn.primary", { disabled: !n, onclick: () => this.apply() }, icon("check"), n ? `Apply ${n} change${n > 1 ? "s" : ""}` : "No changes"), infoBtn("gpu.tune")),
       h("button.btn", { disabled: !n, onclick: () => { this.draft = {}; this.render(); } }, icon("undo"), "Discard"),
-      h("button.btn.ghost", { disabled: !has, onclick: async () => { if (!confirm("Reset the graphics card to stock settings?")) return; const r = await App.api.gpu_tune_reset(); this.st = r.state; this.draft = {}; toast("Stock settings restored"); this.render(); } }, icon("refresh"), "Reset to stock"), infoBtn("gpu.reset"),
+      h("button.btn.ghost", { disabled: !has, onclick: async () => { if (!await askYes("Reset the graphics card to stock settings?")) return; const r = await App.api.gpu_tune_reset(); this.st = r.state; this.draft = {}; toast("Stock settings restored"); this.render(); } }, icon("refresh"), "Reset to stock"), infoBtn("gpu.reset"),
       h("span.small.muted", n ? "Changes go straight to the card through its driver. Test after every step." : ""));
   },
   async apply() {
@@ -252,8 +252,8 @@ const GpuTune = {
     return h("div", { style: { marginTop: "18px" } },
       h("div.row.wrap", { style: { gap: "10px", marginBottom: "10px" } }, h("b", "Compare"), pick("before"), h("span", "→"), pick("after"),
         h("div.spacer"),
-        B ? h("button.btn.sm.ghost", { onclick: async () => { const sc = prompt("Score for this run (from the benchmark):", B.stats.score ?? ""); if (sc == null) return; this.runs = await App.api.gpu_run_edit(B.id, null, sc); this.render(); } }, "Add score to After") : null,
-        B ? h("button.btn.sm.ghost", { onclick: async () => { if (!confirm("Delete this run?")) return; this.runs = await App.api.gpu_run_edit(B.id, null, null, true); this.after = null; this.render(); } }, "Delete After run") : null),
+        B ? h("button.btn.sm.ghost", { onclick: async () => { const sc = await askText("Score for this run (from the benchmark):", B.stats.score ?? ""); if (sc == null) return; this.runs = await App.api.gpu_run_edit(B.id, null, sc); this.render(); } }, "Add score to After") : null,
+        B ? h("button.btn.sm.ghost", { onclick: async () => { if (!await askYes("Delete this run?")) return; this.runs = await App.api.gpu_run_edit(B.id, null, null, true); this.after = null; this.render(); } }, "Delete After run") : null),
       h("table.t", h("thead", h("tr", h("th", "Metric"), h("th", { style: { textAlign: "right" } }, "Before"), h("th", { style: { textAlign: "right" } }, "After"), h("th", { style: { textAlign: "right" } }, "Change"))),
         h("tbody", ...rows, setRows.length ? h("tr", h("td", { colSpan: 4 }, h("b.small", "Settings that differ"))) : null, ...setRows)),
       chart, h("div.small.faint", "Core clock over the run: before (grey) and after (blue)."));
