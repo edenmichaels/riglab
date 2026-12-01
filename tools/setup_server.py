@@ -82,6 +82,11 @@ def main():
     tv = cf("GET", "/user/tokens/verify", token)
     print("Token check:", (tv.get("result") or {}).get("status") or tv.get("errors"))
     print(f"The token can see {len(accs['result'])} account(s)")
+    for a in accs["result"]:
+        av = cf("GET", f"/accounts/{a['id']}/tokens/verify", token)
+        print("Account token check:", (av.get("result") or {}).get("status") or av.get("errors"))
+        w = cf("GET", f"/accounts/{a['id']}/workers/scripts", token)
+        print("  Workers access:", "OK" if w.get("success") else w.get("errors"))
     # use the account the token can actually make databases in (an invited / shared account can show up too)
     order = sorted(accs["result"], key=lambda a: a["id"] != want)
     acc, dbs = order[0], None
