@@ -1,5 +1,7 @@
-/* The 3D lighting preview on Home (3.15). Draws the model described by rigmodel.js with three.js (MIT) and plays
-   the real current lighting effect on its RGB parts, using the same effectFrame() the Lighting page uses.
+/* The 3D lighting preview on Home (3.15, looks added in 3.16). Draws the model described by rigmodel.js with
+   three.js (MIT) in one of seven looks (rig3d_looks.js) and always copies the real current lighting on its RGB
+   parts, using the same effectFrame() the Lighting page uses. Desktop or laptop is detected, never chosen.
+   Keyboards, speakers and mice aren't drawn: they're listed beside the picture with a live light bar each.
 
    Everything is built from simple shapes in code - original, low-detail, no brand logos, no imported models.
    Calm and cheap: about 30 frames a second at most, and it stops completely while RigLab is minimised, Home isn't
@@ -8,16 +10,18 @@
 
 const Rig3D = {
   _loading: null,
-  /* three.js is ~740 KB, so it's only loaded when the 3D preview is actually shown */
+  /* three.js is ~740 KB, so it (and the looks built on it) only load when the 3D preview is actually shown */
   load() {
-    if (window.THREE) return Promise.resolve(true);
-    return (this._loading ||= new Promise((res) => {
+    if (window.THREE && typeof RigLooks === "function") return Promise.resolve(true);
+    const add = (src) => new Promise((res) => {
       const s = document.createElement("script");
-      s.src = "js/vendor/three.js";
-      s.onload = () => res(!!window.THREE);
+      s.src = src;
+      s.onload = () => res(true);
       s.onerror = () => res(false);
       document.head.append(s);
-    }));
+    });
+    return (this._loading ||= add("js/vendor/three.js").then(ok => ok && add("js/rig3d_looks.js"))
+      .then(ok => !!(ok && window.THREE && typeof RigLooks === "function")));
   },
   /* can this PC draw 3D, and is it a real graphics card (not Windows' software fallback)? */
   probe() {
@@ -39,28 +43,25 @@ const Rig3D = {
 };
 
 class RigScene {
-  constructor(host, model, { onSlow } = {}) {
+  /* opts: { onSlow, look: "neon"|"linework"|..., floor: "theme"|"oak"|... } (Settings → Themes → 3D PC look) */
+  constructor(host, model, { onSlow, look, floor } = {}) {
     const T = window.THREE;
     this.T = T;
+    Rig3D.kit ||= RigLooks(T);
     this.host = host;
     this.onSlow = onSlow;
-    this.leds = {};               // part -> [materials in LED order]
-    this.spinners = [];           // fan blades
-    this.glows = [];              // point lights that colour nearby surfaces
     this.light = null;            // the current lighting state
     this.paused = false;
     this.game = false;
     this.frames = [];
-    this.renderer = new T.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "low-power" });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+    this.extraRows = [];          // keyboard / speakers / mouse light bars beside the picture
+    this.renderer = new T.WebGLRenderer({ antialias: true, powerPreference: "low-power" });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25));
     this.renderer.outputColorSpace = T.SRGBColorSpace;
     host.append(this.renderer.domElement);
-    this.scene = new T.Scene();
-    const bg = (() => { try { return new T.Color(getComputedStyle(document.documentElement).getPropertyValue("--bg-2").trim() || "#0d1016"); } catch { return new T.Color("#0d1016"); } })();
-    this.scene.fog = new T.Fog(bg, 3.2, 7.5);              // the desk fades into the background - no hard edge
     this.camera = new T.PerspectiveCamera(32, 1, 0.05, 50);
-    this.cam = { yaw: 0.45, pitch: 0.3, dist: 3.2, auto: 1, idleAt: 0, drag: null };
-    this.build(model);
+    this.cam = { yaw: 0.6, pitch: 0.3, dist: 3, auto: 1, idleAt: 0, drag: null, dir: 1 };
+    this.build(model, look, floor);
     this.bindInput();
     this.resize();
     this.ro = new ResizeObserver(() => this.resize());
@@ -74,252 +75,97 @@ class RigScene {
     this.kick();
   }
 
-  // ------------------------------------------------------------------ materials
-  mat(color, opts = {}) { return new this.T.MeshStandardMaterial({ color, roughness: 0.55, metalness: 0.25, ...opts }); }
-  ledMat() { return new this.T.MeshStandardMaterial({ color: 0x222222, emissive: 0x000000, emissiveIntensity: 1.3, roughness: 0.4, metalness: 0 }); }
   css(name, fallback) {
     const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
     try { return new this.T.Color(v || fallback); } catch { return new this.T.Color(fallback); }
   }
-  addLed(part, mesh) { (this.leds[part] ||= []).push(mesh.material); return mesh; }
-  box(w, h, d, m, x = 0, y = 0, z = 0, parent = this.root) {
-    const b = new this.T.Mesh(new this.T.BoxGeometry(w, h, d), m);
-    b.position.set(x, y, z);
-    parent.add(b);
-    return b;
-  }
 
-  /* a case fan: an LED ring and spinning blades; facing +z unless rotated */
-  fan(parent, r, part = "fans") {
-    const T = this.T, g = new T.Group();
-    const frame = new T.Mesh(new T.TorusGeometry(r * 1.02, r * 0.09, 6, 24), this.mat(0x15171c));
-    const ring = new T.Mesh(new T.TorusGeometry(r * 0.9, r * 0.06, 6, 24), this.ledMat());
-    ring.position.z = 0.004;
-    this.addLed(part, ring);
-    const blades = new T.Group();
-    const bm = this.mat(0x2a2e36, { transparent: true, opacity: 0.9 });
-    for (let i = 0; i < 7; i++) {
-      const b = new T.Mesh(new T.BoxGeometry(r * 0.78, r * 0.2, 0.004), bm);
-      b.position.x = r * 0.42;
-      const arm = new T.Group();
-      arm.rotation.z = (i / 7) * Math.PI * 2;
-      b.rotation.x = 0.5;
-      arm.add(b);
-      blades.add(arm);
-    }
-    blades.add(new T.Mesh(new T.CylinderGeometry(r * 0.22, r * 0.22, 0.012, 12).rotateX(Math.PI / 2), this.mat(0x1d2027)));
-    this.spinners.push(blades);
-    g.add(frame, ring, blades);
-    parent.add(g);
-    return g;
-  }
-
-  // ------------------------------------------------------------------ build the model
-  build(m) {
-    const T = this.T;
+  // ------------------------------------------------------------------ build the model in the chosen look
+  build(m, look, floor) {
+    const T = this.T, K = Rig3D.kit;
+    const style = K.STYLES.find(s => s.id === look) || K.STYLES.find(s => s.id === "neon");
+    this.style = style;
     this.model = m;
-    this.root = new T.Group();
-    this.scene.add(this.root);
-    this.scene.add(new T.AmbientLight(0xffffff, 0.3), new T.HemisphereLight(0xdde6ff, 0x101014, 0.7));
-    const key = new T.DirectionalLight(0xffffff, 1.1);
-    key.position.set(2, 3, 2.5);
-    this.scene.add(key);
-    // the desk: picks up the coloured glow
-    const desk = new T.Mesh(new T.CircleGeometry(9, 48).rotateX(-Math.PI / 2), this.mat(this.css("--panel", "#11141a"), { roughness: 0.35, metalness: 0.3 }));
-    this.root.add(desk);
-    if (m.form === "laptop") this.buildLaptop(m);
-    else this.buildTower(m);
-    this.buildPeripherals(m);
-    for (let i = 0; i < 2; i++) {
-      const p = new T.PointLight(0x000000, 0, 1.4, 2);
-      this.glows.push(p);
-      this.scene.add(p);
+    const sc = new T.Scene();
+    // Neon night (the default) uses the theme's own background, so it matches RigLab; the other looks have their own
+    const bg = style.id === "neon" ? this.css("--bg-2", "#0d1016") : new T.Color(style.bg);
+    sc.background = bg;
+    if (style.lights) style.lights(sc);
+    if (style.env) {                                  // reflections come from a tiny made-up room, worked out once
+      const pm = new T.PMREMGenerator(this.renderer), es = new T.Scene();
+      es.add(new T.Mesh(new T.SphereGeometry(5, 12, 6), new T.MeshBasicMaterial({ side: T.BackSide, color: 0x1a2130 })));
+      [[0, 4, 0, 0xffffff, 4], [4, 1, 2, 0x8fd8ff, 2], [-4, 1, -2, 0xff9ad5, 1.5]].forEach(([x, y, z, c, sz]) => {
+        const p = new T.Mesh(new T.PlaneGeometry(sz, sz), new T.MeshBasicMaterial({ color: c, side: T.DoubleSide }));
+        p.position.set(x, y, z); p.lookAt(0, 0, 0); es.add(p);
+      });
+      sc.environment = pm.fromScene(es, 0.04).texture;
+      pm.dispose();
     }
-    const H = this.dims ? this.dims.H : 0.4;
-    this.glows[0].position.set(this.root.position.x + 0.05, H * 0.55, this.root.position.z + 0.05);   // inside the case
-    this.glows[1].position.set(this.kb ? this.kb.x : 0, 0.32, this.kb ? this.kb.z : 0.4);           // over the desk
-    const lone = !(m.peripherals.keyboard || m.peripherals.speakers);
-    this.target = new T.Vector3(lone ? 0 : -0.05, (this.dims ? this.dims.H : 0.35) * (lone ? 0.48 : 0.36), lone ? 0 : 0.18);
-    this.homeDist = m.form === "laptop" ? 1.9 : 2.0 + (this.dims ? this.dims.H : 0.6) * 0.7 + (m.peripherals.keyboard ? 0.3 : 0);
-    this.cam.dist = this.homeDist;
+    const pc = K.buildPc(sc, m, style);
+    this.leds = pc.leds;                               // part -> [{mesh, r: [first, count], line, lr}] in LED order
+    this.spinners = pc.spinners;
+    this.target = pc.target;
+    K.addFloor(sc, { ...style, bg: "#" + bg.getHexString() }, floor, this.css("--panel-3", "#1c2029"));
+    if (style.blob) {                                 // a soft painted shadow under the PC (no shadow maths)
+      const b = new T.Mesh(new T.PlaneGeometry(1.3, 1.3).rotateX(-Math.PI / 2),
+        new T.MeshBasicMaterial({ map: K.SOFT, color: 0x000000, transparent: true, opacity: style.blob, depthWrite: false }));
+      b.position.y = 0.002;
+      sc.add(b);
+    }
+    this.scene = sc;
+    this.baseDist = pc.dist;
+    this.homeDist = this.cam.dist = pc.dist;
+    this.laptop = m.form === "laptop";
+    // laptops swing round the front; towers round the front and glass side
+    this.swing = this.laptop ? { mid: 0, lim: 0.95 } : { mid: 0.6, lim: 0.45 };
+    this.cam.yaw = this.swing.mid;
   }
 
-  buildTower(m) {
-    const T = this.T;
-    const S = { atx: [0.46, 1.0, 0.95], matx: [0.42, 0.86, 0.86], itx: [0.36, 0.66, 0.72] }[m.size] || [0.46, 1.0, 0.95];
-    const [W, H, D] = S;
-    this.dims = { W, H, D };
-    const shell = this.mat(this.css("--panel-3", "#20242c"), { roughness: 0.6, metalness: 0.4 });
-    const dark = this.mat(0x0c0d10, { roughness: 0.8 });
-    const t = 0.018;
-    this.box(W, t, D, shell, 0, t / 2 + 0.03, 0);                 // bottom (on little feet)
-    this.box(W, t, D, shell, 0, H - t / 2, 0);                    // top
-    this.box(t, H, D, shell, -W / 2 + t / 2, H / 2, 0);           // solid side
-    this.box(W, H, t, shell, 0, H / 2, -D / 2 + t / 2);           // back
-    for (const x of [-1, 1]) for (const z of [-1, 1]) this.box(0.05, 0.03, 0.05, dark, x * (W / 2 - 0.05), 0.015, z * (D / 2 - 0.06));
-    // front: a dark mesh panel the front fans sit behind
-    this.box(W, H - 0.04, 0.012, this.mat(0x101216, { transparent: true, opacity: 0.55 }), 0, H / 2, D / 2 - 0.006);
-    // glass side
-    const glass = new T.Mesh(new T.BoxGeometry(0.006, H - 0.03, D - 0.03),
-      new T.MeshStandardMaterial({ color: 0x9fb4c8, transparent: true, opacity: 0.12, roughness: 0.05, metalness: 0.6, depthWrite: false }));
-    glass.position.set(W / 2 - 0.003, H / 2, 0);
-    this.root.add(glass);
-
-    // motherboard (with a small lit area near the IO cover)
-    const bx = -W / 2 + t + 0.01;
-    const bH = Math.min(H * 0.62, 0.62), bD = Math.min(D * 0.66, 0.62);
-    const by = H - 0.06 - bH / 2, bz = -D / 2 + 0.06 + bD / 2;
-    this.box(0.01, bH, bD, this.mat(0x16181d), bx, by, bz);
-    this.addLed("board", this.box(0.012, 0.09, 0.03, this.ledMat(), bx + 0.008, by + bH * 0.3, bz - bD / 2 + 0.03));
-
-    // memory sticks beside the CPU
-    const cpuY = by + bH * 0.22, cpuZ = bz + 0.02;
-    for (let i = 0; i < m.ram; i++) {
-      const z = cpuZ + 0.11 + i * 0.022;
-      this.box(0.045, 0.13, 0.008, this.mat(0x22252c), bx + 0.03, cpuY, z);
-      this.addLed("ram", this.box(0.012, 0.13, 0.009, this.ledMat(), bx + 0.058, cpuY, z));
-    }
-
-    // CPU cooler
-    if (m.cooler.type === "aio") {
-      const pump = new T.Mesh(new T.CylinderGeometry(0.045, 0.045, 0.035, 20).rotateZ(Math.PI / 2), this.mat(0x1a1c22));
-      pump.position.set(bx + 0.025, cpuY, cpuZ);
-      this.root.add(pump);
-      const ring = new T.Mesh(new T.TorusGeometry(0.036, 0.006, 6, 24).rotateY(Math.PI / 2), this.ledMat());
-      ring.position.set(bx + 0.044, cpuY, cpuZ);
-      this.root.add(ring);
-      this.addLed("cooler", ring);                            // lit by a Cooler device, else by the fan hub's colour
-    } else {
-      const tower = this.box(0.12, 0.16, 0.06, this.mat(0x8a909a, { metalness: 0.7, roughness: 0.3 }), bx + 0.075, cpuY + 0.02, cpuZ);
-      const f = this.fan(this.root, 0.06, "cooler");
-      f.position.set(bx + 0.075, cpuY + 0.02, cpuZ + 0.036);
-      tower.name = "air";
-    }
-
-    // graphics card, sideways under the CPU with its fans facing down
-    if (m.gpu) {
-      const len = Math.min(D * 0.8, 0.34 * m.gpu.length + 0.12);
-      const gy = by - bH * 0.18, gz = -D / 2 + 0.05 + len / 2;
-      this.box(0.13, 0.045, len, this.mat(0x1b1e24), bx + 0.075, gy, gz);
-      this.addLed("gpu", this.box(0.004, 0.012, len * 0.7, this.ledMat(), bx + 0.142, gy + 0.012, gz));
-      for (let i = 0; i < m.gpu.fans; i++) {
-        const f = this.fan(this.root, 0.042, "gpu");
-        f.rotation.x = Math.PI / 2;
-        f.position.set(bx + 0.075, gy - 0.025, gz - len / 2 + (len / m.gpu.fans) * (i + 0.5));
-      }
-    }
-
-    // case fans: front (with the radiator behind them for a liquid cooler), rear and top
-    const fr = { atx: 0.07, matx: 0.065, itx: 0.06 }[m.size];
-    const frontZ = D / 2 - 0.03;
-    for (let i = 0; i < m.fans.front; i++) {
-      const f = this.fan(this.root, fr);
-      f.position.set(0.02, H - 0.1 - fr - i * (fr * 2.15), frontZ);
-    }
-    if (m.cooler.type === "aio") {
-      const n = Math.max(2, m.fans.front);
-      this.box(0.3, n * fr * 2.15, 0.03, this.mat(0x15171b), 0.02, H - 0.1 - (n * fr * 2.15) / 2 + fr * 0.08, frontZ - 0.04);
-    }
-    if (m.fans.rear) {
-      const f = this.fan(this.root, fr * 0.85);
-      f.rotation.y = Math.PI;
-      f.position.set(0.02, by + bH * 0.25, -D / 2 + 0.03);
-    }
-    for (let i = 0; i < m.fans.top; i++) {
-      const f = this.fan(this.root, fr * 0.9);
-      f.rotation.x = -Math.PI / 2;
-      f.position.set(0.02, H - 0.03, D / 2 - 0.16 - i * fr * 2.1);
-    }
-    // LED strip along the bottom front edge, in segments so waves travel along it
-    for (let i = 0; i < 12; i++) {
-      this.addLed("strip", this.box(0.006, 0.008, (D - 0.1) / 12 - 0.004, this.ledMat(), W / 2 - 0.03, 0.06, -D / 2 + 0.05 + (i + 0.5) * ((D - 0.1) / 12)));
-    }
-    // the PC sits back-left on the desk; keyboard and speakers in front of it
-    this.root.position.set(m.peripherals.keyboard || m.peripherals.speakers ? -0.32 : 0, 0, -0.15);
-  }
-
-  buildLaptop(m) {
-    const T = this.T;
-    this.dims = { W: 0.7, H: 0.42, D: 0.48 };
-    const shell = this.mat(this.css("--panel-3", "#20242c"), { metalness: 0.5, roughness: 0.4 });
-    this.box(0.7, 0.03, 0.48, shell, 0, 0.015, 0.1);
-    // keyboard area: a grid of glowing rows
-    for (let i = 0; i < 10; i++) for (let r = 0; r < 4; r++)
-      this.addLed("laptop_kb", this.box(0.045, 0.003, 0.032, this.ledMat(), -0.25 + i * 0.055, 0.032, 0.0 + r * 0.045));
-    const lid = new T.Group();
-    lid.position.set(0, 0.03, -0.14);
-    lid.rotation.x = -0.32;
-    const lidBox = new T.Mesh(new T.BoxGeometry(0.7, 0.44, 0.015), shell);
-    lidBox.position.y = 0.22;
-    const screen = new T.Mesh(new T.PlaneGeometry(0.64, 0.38), new T.MeshBasicMaterial({ color: this.css("--bg-2", "#0d1016") }));
-    screen.position.set(0, 0.22, 0.0081);
-    lid.add(lidBox, screen);
-    this.root.add(lid);
-  }
-
-  buildPeripherals(m) {
-    if (m.form === "laptop") return;
-    const T = this.T;
-    const kb = { x: 0.32, z: 0.55 };
-    this.kb = kb;
-    if (m.peripherals.keyboard) {
-      const g = new T.Group();
-      g.position.set(kb.x, 0, kb.z);
-      g.rotation.y = -0.25;
-      this.box(0.62, 0.025, 0.2, this.mat(0x15171c), 0, 0.0125, 0, g);
-      this.box(0.6, 0.012, 0.18, this.mat(0x22252c), 0, 0.03, 0, g);              // key tops
-      for (let i = 0; i < 10; i++) this.addLed("keyboard", this.box(0.056, 0.006, 0.012, this.ledMat(), -0.28 + i * 0.062, 0.022, 0.104, g));
-      this.scene.add(g);
-    }
-    if (m.peripherals.speakers) {
-      for (const side of [-1, 1]) {
-        const x = kb.x + side * 0.52, z = kb.z - 0.18 - (side < 0 ? 0.1 : 0);
-        this.box(0.12, 0.2, 0.12, this.mat(0x16181d), x, 0.1, z, this.scene);
-        this.addLed("speakers", this.box(0.1, 0.006, 0.1, this.ledMat(), x, 0.004, z, this.scene));   // glow under each speaker
-      }
-    }
-    if (m.peripherals.mouse) {
-      const ms = new T.Mesh(new T.CapsuleGeometry(0.03, 0.05, 4, 10).rotateX(Math.PI / 2), this.mat(0x15171c));
-      ms.position.set(kb.x + 0.42, 0.025, kb.z + 0.02);
-      this.scene.add(ms);
-      this.addLed("mouse", this.box(0.012, 0.004, 0.02, this.ledMat(), kb.x + 0.42, 0.05, kb.z + 0.04, this.scene));
-    }
-  }
-
-  // ------------------------------------------------------------------ lighting
+  // ------------------------------------------------------------------ lighting: copies the real lights, always
   setLighting(L) { this.light = L; }
   paint(t) {
-    const L = this.light, st = (L && L.state) || {}, parts = this.model.parts || {};
+    const T = this.T, st0 = this.style, L = this.light, st = (L && L.state) || {}, parts = this.model.parts || {};
     const on = L && L.status === "running" && st.effect && st.effect !== "Off";
     const c1 = hexToRgb(st.color || "#00c8ff"), c2 = hexToRgb(st.color2 || "#ff00a0");
     const sp = st.speed || 1, br = st.brightness ?? 1;
     const cpu = (((App.snap || {}).summary || {}).cpu_temp) ?? 50;
-    const sum = [0, 0, 0];
+    const frame = (part, n) => {
+      if (!on || typeof effectFrame !== "function") return null;
+      try { return effectFrame(st.effect, t, n, c1, c2, sp, br, cpu, "rig3d-" + part); } catch { return null; }
+    };
+    const idle = new T.Color(st0.edges ? st0.edges.idle : 0x2a2f3a), sum = [0, 0, 0], col = new T.Color();
     let n = 0;
-    for (const [part, mats] of Object.entries(this.leds)) {
-      const lit = on && (parts[part] || (part === "cooler" && parts.fans && this.model.cooler.type === "aio"));
-      let cols = null;
-      if (lit && typeof effectFrame === "function") {
-        try { cols = effectFrame(st.effect, t, mats.length, c1, c2, sp, br, cpu, "rig3d-" + part); } catch { cols = null; }
-      }
-      mats.forEach((m, i) => {
+    const dirty = new Set();
+    for (const [part, list] of Object.entries(this.leds)) {
+      const lit = parts[part] || (part === "cooler" && parts.fans && this.model.cooler.type === "aio");
+      const cols = lit ? frame(part, list.length) : null;
+      list.forEach((e, i) => {
         const c = cols ? cols[i] || cols[cols.length - 1] : null;
-        if (c) {
-          m.emissive.setRGB(c[0] / 255, c[1] / 255, c[2] / 255);
-          m.color.setRGB(c[0] / 600, c[1] / 600, c[2] / 600);
-          sum[0] += c[0]; sum[1] += c[1]; sum[2] += c[2]; n++;
-        } else {
-          m.emissive.setRGB(0, 0, 0);
-          m.color.setRGB(0.13, 0.14, 0.16);
+        if (c) { col.setRGB(c[0] / 255, c[1] / 255, c[2] / 255); col.copy(st0.tint(col)); sum[0] += c[0]; sum[1] += c[1]; sum[2] += c[2]; n++; }
+        else col.copy(idle).multiplyScalar(st0.edges ? 1 : 0.6);
+        const ca = e.mesh.geometry.attributes.color, [o, k] = e.r;
+        for (let v = o; v < o + k; v++) ca.setXYZ(v, col.r, col.g, col.b);
+        dirty.add(ca);
+        if (e.line && e.lr) {
+          const la = e.line.geometry.attributes.color;
+          for (let v = e.lr[0]; v < e.lr[0] + e.lr[1]; v++) la.setXYZ(v, col.r, col.g, col.b);
+          dirty.add(la);
         }
       });
     }
-    const avg = n ? sum.map(v => v / n / 255) : [0, 0, 0];
+    dirty.forEach(a => { a.needsUpdate = true; });
     this.colours = n ? sum.map(v => v / n) : [];
-    for (const g of this.glows) { g.color.setRGB(avg[0], avg[1], avg[2]); g.intensity = n ? 0.9 : 0; }
+    // keyboard, speakers and mouse: one smooth bar each, same effect, same moment
+    for (const row of this.extraRows) {
+      const cols = frame(row.part, row.leds);
+      row.bar.style.background = cols && cols.length
+        ? (cols.length > 1 ? `linear-gradient(90deg,${cols.map(c => `rgb(${c[0] | 0},${c[1] | 0},${c[2] | 0})`).join(",")})` : `rgb(${cols[0].join(",")})`)
+        : "";
+      row.bar.classList.toggle("off", !cols);
+    }
   }
 
-  // ------------------------------------------------------------------ camera: slow turn, drag to rotate, scroll to zoom
+  // ------------------------------------------------------------------ camera: gentle swing, drag to rotate, scroll to zoom
   bindInput() {
     const el = this.renderer.domElement;
     el.style.touchAction = "none";
@@ -339,7 +185,7 @@ class RigScene {
       this.cam.auto = 0;
       this.kick();
     });
-    el.addEventListener("pointerup", (e) => {
+    el.addEventListener("pointerup", () => {
       const d = this.cam.drag;
       this.cam.drag = null;
       if (d && d.moved < 6 && this.onClick) this.onClick();       // a click (not a drag) opens Lighting
@@ -353,13 +199,18 @@ class RigScene {
     }, { passive: false });
   }
   updateCamera(dt, now) {
-    const c = this.cam, still = reduceMotion();
-    if (!c.drag && now - c.idleAt > 3000) {                        // after 3 s alone it eases back to the slow turn
+    const c = this.cam, still = reduceMotion(), w = this.swing;
+    if (!c.drag && now - c.idleAt > 3000) {                        // after 3 s alone it eases back to the slow swing
       c.auto = Math.min(1, c.auto + dt * 0.5);
-      c.pitch += (0.32 - c.pitch) * Math.min(1, dt * 1.5);
+      c.pitch += (0.3 - c.pitch) * Math.min(1, dt * 1.5);
       c.dist += (this.homeDist - c.dist) * Math.min(1, dt * 1.5);
+      if (Math.abs(c.yaw - w.mid) > w.lim) c.yaw += (w.mid - c.yaw) * Math.min(1, dt);   // come back round to the front
     }
-    if (!still) c.yaw += dt * 0.12 * c.auto;
+    if (!still) {                                                  // swing side to side, always seen from the front
+      c.yaw += dt * 0.1 * c.auto * c.dir;
+      if (c.yaw > w.mid + w.lim) c.dir = -1;
+      if (c.yaw < w.mid - w.lim) c.dir = 1;
+    }
     const p = this.target;
     this.camera.position.set(p.x + Math.sin(c.yaw) * Math.cos(c.pitch) * c.dist, p.y + Math.sin(c.pitch) * c.dist,
       p.z + Math.cos(c.yaw) * Math.cos(c.pitch) * c.dist);
@@ -408,12 +259,16 @@ class RigScene {
     this.renderer.domElement.style.height = "100%";
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
+    // a narrow or square panel needs the camera a bit further back so the whole PC fits
+    const was = this.homeDist;
+    this.homeDist = this.baseDist * Math.max(1, 1.45 / Math.max(0.3, w / h));
+    if (!this.cam.drag) this.cam.dist *= this.homeDist / was;
     this.kick();
   }
   stats() {
-    const f = this.frames.slice(-60);
+    const f = this.frames.slice(-60), i = this.renderer.info.render;
     return { drawn: this.drawn || 0, fps: this.runTime ? (this.drawn || 0) / this.runTime : 0,
-      avgMs: f.length ? f.reduce((a, b) => a + b, 0) / f.length : 0, paused: this.paused };
+      avgMs: f.length ? f.reduce((a, b) => a + b, 0) / f.length : 0, paused: this.paused, calls: i.calls, triangles: i.triangles };
   }
   destroy() {
     this.dead = true;
@@ -421,7 +276,11 @@ class RigScene {
     this.ro.disconnect();
     this.io.disconnect();
     document.removeEventListener("visibilitychange", this.onVis);
-    this.scene.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); });
+    this.scene.traverse((o) => {
+      if (o.geometry) o.geometry.dispose();
+      if (o.material) { if (o.material.map && o.material.map !== Rig3D.kit.SOFT) o.material.map.dispose(); o.material.dispose(); }
+    });
+    if (this.scene.environment) this.scene.environment.dispose();
     this.renderer.dispose();
     try { this.renderer.forceContextLoss(); } catch { /* already gone */ }
     this.renderer.domElement.remove();
@@ -446,15 +305,22 @@ const LightPreview = {
     box.hidden = false;
     let hw = null;
     try { hw = await App.api.rig_hardware(); } catch { hw = null; }
-    this.model = RigModel.build(hw || {});
+    // what RigLab detected, plus the parts the user set in Settings → Themes (a laptop is always just a laptop)
+    this.model = RigModel.customise(RigModel.build(hw || {}), ui.rig_build);
     if (choice.mode === "3d" && !(await Rig3D.load())) choice = { mode: "2d", why: "The 3D part of RigLab didn't load, so the 2D picture is shown." };
     if (!box.isConnected) return null;
     if (choice.mode === "3d") {
       const stage = h("div.rig3d-stage", { role: "img", "aria-label": "Your PC in 3D, glowing with your lighting. Drag to turn it, scroll to zoom, click to open Lighting." });
+      const extras = RigModel.extras(this.model);
+      const list = extras.length ? h("div.rig-extras", { "aria-label": "Other lit devices" }, h("div.rig-extras-h", "Also lit"),
+        extras.map(x => h("div.rig-extra", h("span.rig-extra-n", { title: x.name }, x.name), h("span.rig-extra-k", x.kind), h("span.rig-extra-bar")))) : null;
       box.replaceChildren(stage);
+      if (list) { box.after(list); this.list = list; }         // just under the picture, so it never covers the PC
       try {
-        this.inst = new RigScene(stage, this.model, { onSlow: () => { this.tooSlow = true; this.mount(box, { onClick }); } });
+        this.inst = new RigScene(stage, this.model, { look: RigModel.lookId(ui.rig_look), floor: RigModel.floorId(ui.rig_floor),
+          onSlow: () => { this.tooSlow = true; this.mount(box, { onClick }); } });
         this.inst.onClick = onClick;
+        if (list) this.inst.extraRows = [...list.querySelectorAll(".rig-extra-bar")].map((bar, i) => ({ bar, part: extras[i].part, leds: extras[i].leds }));
       } catch (e) {
         this.tooSlow = true;
         return this.mount(box, { onClick });
@@ -486,5 +352,6 @@ const LightPreview = {
     (this.timers || []).forEach(clearInterval);
     this.timers = [];
     if (this.inst) { this.inst.destroy(); this.inst = null; }
+    if (this.list) { this.list.remove(); this.list = null; }
   },
 };

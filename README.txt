@@ -1,6 +1,23 @@
 RigLab 3.15.0
 =============
 
+NEW IN 3.16.0
+  Choose how the 3D PC on Home looks
+  - Seven looks to pick from in Settings > Themes > 3D PC look: Neon night (the look you had before), Linework
+    polygon, Clean studio, Hologram, Cartoon, Blueprint and Chrome & glass. All seven are light on your
+    graphics card and still stop when RigLab is minimised or a game is full screen.
+  - Pick what the PC stands on: your theme's colour, light oak, walnut, black, white, grey or navy. The floor
+    goes on in every direction with the PC in the middle.
+  - My PC's parts: RigLab guesses your case, cooler, fans and graphics card. If the picture doesn't match, pick
+    what you really have - Full tower, ATX, Micro-ATX, Mini-ITX or an open test bench; air tower (with the fan on
+    the front, back or both sides), low-profile air, or a 240 / 360 mm liquid cooler; how many case fans; and the
+    graphics card size. Parts that wouldn't fit in real life (like a 360 mm radiator in a Mini-ITX case) are
+    swapped for one that does. "Detected" puts back RigLab's own guess.
+  - Desktop or laptop is worked out automatically. Laptops show a laptop with a lit keyboard.
+  - The case outside is plain, with a vent only on the back where the back fan sits.
+  - Your keyboard, speakers and mouse are listed under the picture, each with a small bar that plays your real
+    lighting. The lights on the model always copy your PC's lights.
+
 NEW IN 3.15.0
   A new Home page
   - Three open areas instead of lots of little boxes: a welcome area on the left, lighting on the right and your

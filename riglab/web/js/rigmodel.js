@@ -140,7 +140,86 @@
     return out;
   }
 
-  const api = { build, gpuTier, boardSize, partFor, LIT_PARTS };
+  /* ---------------- 3.16: the looks, floors and "my PC's parts" choices (Settings → Themes) ----------------
+     Pure data and logic here so Settings can list them without loading three.js, and tests can check them. */
+  const LOOKS = [
+    ["neon", "Neon night", "Dark, smooth shapes with glowing RGB. Matches RigLab's dark themes."],
+    ["linework", "Linework polygon", "Low-poly shapes with every edge drawn as a fine line, like a technical sketch."],
+    ["studio", "Clean studio", "Bright, soft and tidy, like a product photo. White case and softer lights."],
+    ["holo", "Hologram", "See-through glowing outlines, like a sci-fi scan. The lightest to draw."],
+    ["toon", "Cartoon", "Bold flat colours with dark outlines, like a game. Very clear at small sizes."],
+    ["blueprint", "Blueprint", "White lines on blue paper, like a design drawing."],
+    ["chrome", "Chrome & glass", "Shiny metal with reflections, like a showpiece."],
+  ];
+  const FLOORS = [["theme", "Theme colour"], ["oak", "Light oak"], ["walnut", "Walnut"], ["black", "Black"],
+    ["white", "White"], ["grey", "Grey"], ["navy", "Navy"]];
+  // every choice also has "auto" = use what RigLab detected
+  const BUILD_OPTIONS = {
+    case: ["Case", [["full", "Full tower"], ["atx", "ATX mid-tower"], ["matx", "Micro-ATX"], ["itx", "Mini-ITX"], ["open", "Open test bench"]]],
+    cooler: ["CPU cooler", [["air", "Air tower"], ["low", "Low-profile air"], ["aio240", "Liquid 240 mm"], ["aio360", "Liquid 360 mm"]]],
+    fanpos: ["Cooler fan", [["front", "Front"], ["back", "Back"], ["both", "Both sides"]]],
+    fans: ["Case fans", [["quiet", "Just 1"], ["standard", "Front + back"], ["airflow", "Front, back + top"], ["max", "Every slot"]]],
+    gpu: ["Graphics card", [["high", "Big (3 fans)"], ["mid", "Medium (2 fans)"], ["entry", "Small (1 fan)"], ["none", "None"]]],
+  };
+  const lookId = (v) => LOOKS.some(l => l[0] === v) ? v : "neon";
+  const floorId = (v) => FLOORS.some(f => f[0] === v) ? v : "theme";
+  /* keep only known choices (anything else, or a missing setting, means "auto") */
+  function cleanBuild(b) {
+    const out = {};
+    if (b && typeof b === "object") for (const [k, [, list]] of Object.entries(BUILD_OPTIONS))
+      if (list.some(o => o[0] === b[k])) out[k] = b[k];
+    return out;
+  }
+  /* the detected model, described as choices */
+  function detectedBuild(m) {
+    const f = m.fans || {}, n = (f.front || 0) + (f.rear || 0) + (f.top || 0);
+    return { case: m.size || "atx", cooler: m.cooler && m.cooler.type === "aio" ? (m.cooler.radiator === 360 ? "aio360" : "aio240") : "air",
+      fanpos: "front", fans: n <= 1 ? "quiet" : f.top ? (n >= 6 ? "max" : "airflow") : "standard", gpu: m.gpu ? m.gpu.tier : "none" };
+  }
+  /* the detected model + the user's choices -> what the 3D picture draws. Real parts limits are kept:
+     a Mini-ITX case or the open bench can't hold a 360 mm radiator, small cases have fewer fan spots, and so on.
+     Keyboards, speakers and mice are not drawn - they are listed beside the picture instead (extras). */
+  function customise(base, choices) {
+    const m = JSON.parse(JSON.stringify(base || build({})));
+    m.peripherals = { keyboard: false, speakers: false, mouse: false };
+    if (m.form === "laptop") return m;
+    const c = { ...detectedBuild(m), ...cleanBuild(choices) };
+    const k = c.case, open = k === "open", small = k === "itx" || open;
+    m.caseKind = k; m.size = k === "full" ? "atx" : open ? "itx" : k;
+    const frontMax = small ? 2 : 3, topMax = small ? 1 : k === "matx" ? 2 : 3;
+    const detectedFans = !(choices && choices.fans) && !(choices && choices.case);
+    let front = { quiet: 0, standard: small ? 1 : 2, airflow: frontMax, max: frontMax }[c.fans];
+    let top = { quiet: 0, standard: 0, airflow: small ? 0 : 2, max: topMax }[c.fans];
+    let rear = 1;
+    if (detectedFans && base && base.fans) ({ front, top, rear } = base.fans);       // nothing chosen: keep the counted fans
+    if (open) { front = c.fans === "quiet" ? 1 : 2; top = 0; rear = 0; }           // the bench has one column of 1 or 2 fans
+    if (c.cooler.startsWith("aio")) {
+      const size = small ? 240 : c.cooler === "aio360" ? 360 : 240;                // 360 mm won't fit a small case
+      const mount = open ? "side" : size === 240 && !small ? "top" : "front";
+      m.cooler = { type: "aio", radiator: size, mount };
+      if (open) front = 2;
+      else if (mount === "top") top = Math.max(top, size / 120);
+      else front = Math.max(front, size / 120);
+    } else m.cooler = { type: c.cooler, fan: c.fanpos };
+    m.fans = { front: Math.min(front, frontMax), rear, top: Math.min(top, topMax) };
+    if (m.cooler.mount === "top") m.fans.top = Math.max(m.fans.top, m.cooler.radiator / 120);
+    if (m.cooler.mount === "front") m.fans.front = Math.max(m.fans.front, m.cooler.radiator / 120);
+    m.gpu = c.gpu === "none" ? null : { tier: c.gpu, ...GPU_SHAPE[c.gpu] };
+    m.ram = Math.min(m.ram || 2, small ? 2 : 4);
+    return m;
+  }
+  /* lit devices that aren't part of the PC: shown as a list with a live light bar each */
+  const EXTRA_KINDS = { keyboard: ["Keyboard", 12], speakers: ["Speakers", 6], mouse: ["Mouse", 3] };
+  function extras(m) {
+    if (!m || m.form === "laptop") return [];
+    const out = [];
+    for (const [part, [kind, leds]] of Object.entries(EXTRA_KINDS))
+      for (const name of (m.parts || {})[part] || []) out.push({ part, name, kind, leds });
+    return out;
+  }
+
+  const api = { build, gpuTier, boardSize, partFor, LIT_PARTS, LOOKS, FLOORS, BUILD_OPTIONS, lookId, floorId, cleanBuild,
+    detectedBuild, customise, extras };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else Object.assign(root, { RigModel: api });
 })(typeof window !== "undefined" ? window : globalThis);
