@@ -29,6 +29,12 @@ INTERNET_USES = [
      "RigLab's version, Windows version and the error - user names and PC names are removed", "RigLab licence server"),
     ("Send feedback", "When you click Send in Send feedback", "Your message, and diagnostic info only if you tick the box",
      "RigLab licence server, or your email app"),
+    ("RigLab Assistant (AI chat)", "Only when you send a chat message, after you agreed on the first-use screen",
+     "Your PC's parts, readings, crash codes, Health Check results and your message - names, PC name, e-mails, serial "
+     "numbers, network addresses and paths with your name are removed first ('See what's sent' shows it)",
+     "RigLab licence server, which passes it to Anthropic's Claude AI (only counts and timings are kept)"),
+    ("Assistant chats left this month", "When the chat opens", "A one-way code for this PC (and your licence, if you have one)",
+     "RigLab licence server"),
     ("Health check 'online' tests", "When a check needs Windows Update or Defender", "Windows asks Microsoft, as it normally does",
      "Microsoft"),
 ]

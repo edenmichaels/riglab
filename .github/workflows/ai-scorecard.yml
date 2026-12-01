@@ -1,0 +1,35 @@
+# Runs RigLab Assistant's scenarios against the real AI (on pretend PCs - nothing real is touched) and saves the
+# scorecard. Run it by hand: Actions → AI scorecard → Run workflow. Costs a little (about the price of 40 chats).
+# Needs the ANTHROPIC_API_KEY repository secret.
+name: AI scorecard
+
+on:
+  workflow_dispatch:
+    inputs:
+      only:
+        description: "Scenario names to run (blank = all)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  scorecard:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install PyYAML psutil --quiet
+      - name: Run the scorecard
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: python tools/ai_scorecard.py ${{ github.event.inputs.only }}
+      - name: Save the report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ai-scorecard
+          path: tools/scorecard/

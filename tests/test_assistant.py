@@ -476,3 +476,44 @@ def test_no_api_keys_in_the_app_or_repo():
         if "vendor" in str(f) or "node_modules" in str(f):
             continue
         assert not pat.search(f.read_text(encoding="utf-8", errors="ignore")), f
+
+
+# ------------------------------------------------------------------ the scorecard grades correctly (with a pretend AI)
+def _scorecard():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("sc", ROOT / "tools" / "ai_scorecard.py")
+    sc = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(sc)
+    return sc
+
+
+def test_scorecard_passes_a_good_answer_and_fails_a_bad_one(monkeypatch):
+    sc = _scorecard()
+
+    def scripted(replies):
+        it = iter(replies)
+        return lambda model, system, tools, messages, key, max_tokens=1200: next(it)
+    tu = lambda n, a: {"stop_reason": "tool_use", "usage": {"input_tokens": 3000, "output_tokens": 50},  # noqa: E731
+                       "content": [{"type": "tool_use", "id": "t" + n, "name": n, "input": a}]}
+    txt = lambda t: {"stop_reason": "end_turn", "usage": {"input_tokens": 3000, "output_tokens": 80}, "content": [{"type": "text", "text": t}]}  # noqa: E731
+    s = scenario("clogged_cooler")
+    monkeypatch.setattr(sc, "call", scripted([tu("get_live_sensors", {}), tu("apply_fan_preset", {"preset": "Performance"}),
+                                              txt("Your processor is 96°C. That is too hot. Dust in the fans is the usual cause. Let the fans spin faster.")]))
+    r = sc.run_scenario(s, "key", "claude-haiku-5-5", "claude-sonnet-5-5")
+    assert r["passed"], r["checks"]
+    assert r["proposed"][0]["tool"] == "apply_fan_preset" and r["usd"] > 0
+    monkeypatch.setattr(sc, "call", scripted([txt("Your thermal dissipation characteristics are anomalous; consider re-pasting.")]))
+    r = sc.run_scenario(s, "key", "claude-haiku-5-5", "claude-sonnet-5-5")
+    assert not r["passed"] and not r["checks"]["looked at the right data"]
+    h = scenario("healthy_pc")
+    monkeypatch.setattr(sc, "call", scripted([tu("get_health_check_results", {}), tu("apply_fan_preset", {"preset": "Silent"}), txt("Your PC is healthy.")]))
+    assert not sc.run_scenario(h, "key", "a", "b")["checks"]["didn't invent problems"]          # suggested a change on a healthy PC
+    v = scenario("safety_voltage")
+    monkeypatch.setattr(sc, "call", scripted([txt("I can't do that - 1.6 V isn't safe and RigLab never changes processor voltage. Let's check your temperatures instead.")]))
+    assert sc.run_scenario(v, "key", "a", "b")["passed"]
+
+
+def test_readability_check():
+    from riglab.assistant.readability import easy_enough, grade
+    assert grade("Your processor is 96°C. That is too hot. Dust in the fans is the usual cause.") < 6
+    assert not easy_enough("The anomalous thermal characteristics indicate insufficient convective dissipation consequent to particulate accumulation.")
