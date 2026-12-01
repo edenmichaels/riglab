@@ -976,8 +976,8 @@ html.reduce-motion .skeleton { animation: none; }
 /* 3.17.1: Customise button on the picture, and the side panel it opens */
 .home-preview-wrap { position: relative; flex: 1; display: flex; flex-direction: column; min-height: 0; }
 .rig-edit-btn { position: absolute; top: 10px; right: 10px; z-index: 2; display: inline-flex; align-items: center; gap: 6px;
-  padding: 6px 10px; border-radius: 999px; border: 1px solid var(--line-2); background: color-mix(in srgb, var(--panel) 80%, transparent);
-  color: var(--text); font: inherit; font-size: 13px; cursor: pointer; backdrop-filter: blur(6px); }
+  padding: 6px 10px; border-radius: 999px; border: 1px solid var(--line-2); background: color-mix(in srgb, var(--panel) 88%, transparent);
+  color: var(--text); box-shadow: 0 2px 8px rgba(0, 0, 0, .18); font: inherit; font-size: 13px; cursor: pointer; backdrop-filter: blur(6px); }
 .rig-edit-btn:hover, .rig-edit-btn:focus-visible { border-color: var(--accent); }
 .rig-edit-btn svg { width: 15px; height: 15px; color: var(--accent); }
 .home-preview[hidden] ~ .rig-edit-btn { display: none; }
@@ -1127,3 +1127,13 @@ html.glass .home-welcome, html.glass .home-lighting, html.glass .home-dock {
 .ask-mini { width: 22px; height: 22px; margin-left: 4px; } .ask-mini svg { width: 13px; height: 13px; color: var(--accent); }
 .linkbtn { border: 0; background: none; padding: 0; font: inherit; color: var(--accent); cursor: pointer; text-decoration: underline; }
 .home-preview-why { pointer-events: auto; }
+/* 3.17.2: live fan speeds under the 3D PC */
+.rig-under { display: flex; flex-direction: column; gap: 6px; }
+.rig-fans { display: flex; flex-wrap: wrap; gap: 6px 14px; padding: 8px 2px 0; font-size: 13px; }
+.rig-fans[hidden] { display: none; }
+.rig-fan { display: inline-flex; align-items: center; gap: 6px; }
+.rig-fan-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--good); box-shadow: 0 0 0 3px rgba(var(--good-rgb), .18); }
+.rig-fan-dot.off { background: var(--muted); box-shadow: none; }
+@media (prefers-reduced-motion: no-preference) { .rig-fan-dot:not(.off) { animation: rigFanPulse 1.6s ease-in-out infinite; } }
+@keyframes rigFanPulse { 50% { opacity: .45; } }
+.home-preview:has(.rig3d-stage) { background: linear-gradient(#ffffff, #eef0f3 55%, #d5d9e0); }

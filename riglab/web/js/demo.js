@@ -125,7 +125,7 @@ class DemoApi {
     return v.toFixed(1) + " " + d.unit;
   }
   // ------------------------------------------------------------ api
-  async info() { const ui = this.uiCfg ||= this._uiLoad(); return { ui, view: ui.view || "simple", lights: window.EXPLAIN_DATA ? window.EXPLAIN_DATA.lights : {}, version: "3.17.1", admin: true, sensor_driver: true, windows_name: "Alex Preview", platform: "win32", demo: true, status: this.status() }; }
+  async info() { const ui = this.uiCfg ||= this._uiLoad(); return { ui, view: ui.view || "simple", lights: window.EXPLAIN_DATA ? window.EXPLAIN_DATA.lights : {}, version: "3.17.2", admin: true, sensor_driver: true, windows_name: "Alex Preview", platform: "win32", demo: true, status: this.status() }; }
   status() { return { "LibreHardwareMonitor": "active", "liquidctl (fan hubs / AIOs)": "active", "NVIDIA NVML": "active", psutil: "active" }; }
   async snapshot() {
     this.sample(0);
@@ -249,6 +249,14 @@ class DemoApi {
       D("Logitech G560", "Speaker", ["Left front", "Left rear", "Right front", "Right rear"].map(n => Z("x", n, 1))),
       D("SteelSeries Apex 3", "Keyboard", [Z("x", "Keyboard", 10)]),
       D("Logitech G305 Lightspeed", "Mouse", [Z("x", "Logo", 1)], true)];
+  }
+  /* the colours each device shows right now: the preview works them out from the current effect */
+  async light_live() {
+    const st = await this.light_state(), s = st.state || {};
+    if (st.status !== "running" || !s.effect || s.effect === "Off" || typeof effectFrame !== "function") return { ok: true, running: false, devices: [] };
+    const t = performance.now() / 1000, c1 = hexToRgb(s.color || "#00c8ff"), c2 = hexToRgb(s.color2 || "#ff00a0");
+    return { ok: true, running: true, devices: (st.devices || []).map(d => ({ key: d.key, name: d.name, leds: d.leds,
+      zones: (d.zones || []).map(z => ({ name: z.name, cols: effectFrame(s.effect, t, Math.max(1, Math.min(24, z.leds || 8)), c1, c2, s.speed || 1, s.brightness ?? 1, 55, "demo-" + d.key + "-" + z.name) })) })) };
   }
   async light_state() {
     if (!this.lightT) this.lightT = Date.now();
@@ -800,7 +808,7 @@ class DemoApi {
   async update_download() { this._upd = Date.now(); return this.update_status(); }
   async update_status() { const k = this._upd ? Math.min(1, (Date.now() - this._upd) / 3000) : 0; return { busy: !!this._upd && k < 1, progress: k, msg: k < 1 ? "Downloading…" : "Ready to install. RigLab will close, update, and open again.", ready: k >= 1, version: "3.14.0", notes: "" }; }
   async update_install() { return { ok: false, msg: "Preview mode - nothing to install." }; }
-  async diagnostics_copy() { return { ok: true, text: "RigLab 3.17.1 (preview)\nWindows: Windows-11-10.0.26100\nAdmin: True\nCPU: AMD Ryzen 7 7800X3D\nGPU: NVIDIA GeForce RTX 4070 SUPER" }; }
+  async diagnostics_copy() { return { ok: true, text: "RigLab 3.17.2 (preview)\nWindows: Windows-11-10.0.26100\nAdmin: True\nCPU: AMD Ryzen 7 7800X3D\nGPU: NVIDIA GeForce RTX 4070 SUPER" }; }
   async feedback_send(text) { return (text || "").trim().length < 3 ? { ok: false, error: "Type a few words first." } : { ok: true, msg: "Thanks! (Preview - nothing was sent.)" }; }
   // ---------------------------------------------------------------- RigLab Assistant (3.17): a scripted pretend chat
   _asst() { return (this.asst ||= { settings: { enabled: true, consent: false, proactive: false, keep_history: true }, convs: {}, history: [], used: 1 }); }

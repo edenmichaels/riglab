@@ -255,14 +255,12 @@ App.pages.themes = {
    the lights always copy your real lighting. "Detected" means RigLab's own guess from your hardware. */
 function rigLookSettings(ui, redraw) {
   const save = async (k, v) => { ui()[k] = v; await App.api.ui_set({ [k]: v }); redraw(); };
-  const look = RigModel.lookId(ui().rig_look), floor = RigModel.floorId(ui().rig_floor), build = RigModel.cleanBuild(ui().rig_build);
+  const look = RigModel.lookId(ui().rig_look), build = RigModel.cleanBuild(ui().rig_build);
   if (Date.now() - RigLookDetected.loaded > 20000) {   // find out (now and then) whether it's a laptop / has a liquid cooler
     RigLookDetected.loaded = Date.now();
     App.api.rig_hardware().then(hw => { const m = RigModel.build(hw || {}); RigLookDetected.aio = m.cooler.type === "aio"; RigLookDetected.laptop = m.form === "laptop"; redraw(); }).catch(() => {});
   }
   const setPart = (k, v) => { const b = { ...build }; if (v) b[k] = v; else delete b[k]; save("rig_build", b); };
-  const FLOOR_SW = { theme: "var(--panel-3)", oak: "linear-gradient(90deg,#c89a68,#a87a4b,#c89a68)", walnut: "linear-gradient(90deg,#5e3d28,#3e2617,#5e3d28)",
-    black: "#1b1d22", white: "#eceef1", grey: "#6b717c", navy: "#1f2d4a" };
   const part = (k) => {
     const [label, list] = RigModel.BUILD_OPTIONS[k];
     return h("div.rig-part", h("div.small.muted", label),
@@ -270,12 +268,9 @@ function rigLookSettings(ui, redraw) {
         { "aria-pressed": (build[k] || "") === v, onclick: () => setPart(k, v) }, name))));
   };
   return h("div.rig-look-set",
-    h("div.opt.col", h("div", h("div.t", "3D PC look"), h("div.d", "How the 3D model on Home is drawn. All seven are light on your graphics card and copy your real lights.")),
+    h("div.opt.col", h("div", h("div.t", "3D PC look"), h("div.d", "How your PC is drawn. It always stands in the same white studio, and its fans and lights copy the real ones.")),
       h("div.rig-looks", RigModel.LOOKS.map(([id, name, desc]) => h("button.rig-look" + (id === look ? ".on" : ""),
         { "aria-pressed": id === look, onclick: () => save("rig_look", id) }, h("b", name), h("span.small.muted", desc))))),
-    h("div.opt.col", h("div", h("div.t", "Floor"), h("div.d", "What the PC stands on. 'Theme colour' follows your RigLab theme.")),
-      h("div.rig-chips", RigModel.FLOORS.map(([id, name]) => h("button.chip" + (id === floor ? ".on" : ""), { "aria-pressed": id === floor, onclick: () => save("rig_floor", id) },
-        h("i.rig-sw", { style: { background: FLOOR_SW[id] } }), name)))),
     RigLookDetected.laptop ? h("div.small.muted", "This PC is a laptop, so Home shows a laptop.") : h("div.opt.col", h("div", h("div.t", "My PC's parts"),
         h("div.d", "RigLab guesses these from your hardware. If the picture doesn't match your PC, pick what you really have. Laptops always show a laptop.")),
       h("div.rig-parts", ["case", "cooler", ...(((build.cooler || "") === "air" || (!build.cooler && !RigLookDetected.aio)) ? ["fanpos"] : []), "fans", "gpu"].map(part),
@@ -303,7 +298,7 @@ const RigEditor = {
         mode === "3d" && Rig3D.forced() ? h("div.small.muted", "3D is forced on for this PC. ",
           h("button.linkbtn", { onclick: async () => { Rig3D.force(false); onChange && await onChange(); draw(); } }, "Let RigLab decide again")) : null,
         mode === "3d" ? rigLookSettings(ui, () => { draw(); onChange && onChange(); })
-          : h("div.small.muted", "Pick 3D to choose a look, a floor and your PC's parts."));
+          : h("div.small.muted", "Pick 3D to choose a look and your PC's parts."));
     };
     this.key = (e) => { if (e.key === "Escape") this.close(); };
     document.addEventListener("keydown", this.key);

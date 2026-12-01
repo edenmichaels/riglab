@@ -662,6 +662,14 @@ class Api(AssistantApiPart, AssistantChatPart):
                 "boot": boot_words(getattr(self._app, "lightwatch", None)),
                 "last_effect": e.L.get("last_effect") or "Rainbow sweep"}
 
+    def light_live(self):
+        """The colours each lighting device is showing right now (Home's 3D picture asks a few times a second)."""
+        try:
+            return {"ok": True, "running": bool(self._light.client) and not self._light.paused,
+                    "devices": self._light.live_colours()}
+        except Exception:  # noqa: BLE001
+            return {"ok": False, "running": False, "devices": []}
+
     def light_reset(self):
         """Called every time the Lighting page opens."""
         if self._light.client:
@@ -1669,7 +1677,22 @@ class Api(AssistantApiPart, AssistantChatPart):
         sec = inv.get("sections", {}) if isinstance(inv, dict) else {}
         pick = lambda k, f: ((sec.get(k) or [{}])[0] or {}).get(f, "")  # noqa: E731
         info.update(cpu=pick("Processor", "Model"), gpu=pick("Graphics", "Model"), board=pick("Motherboard", "Model"))
+        info["extra"] = self._lighting_diag()
         return {"ok": True, "text": crashreport.diagnostic_text(info)}
+
+    def _lighting_diag(self) -> list[str]:
+        """What the lighting side sees (devices, fan channels, missing ones, USB) - see core/lightreport.py."""
+        from .core import lightreport, lightwatch
+        try:
+            st = self.light_state()
+            w = getattr(self._app, "lightwatch", None)
+            last = (w.last if w is not None else None) or {}
+            missing = last.get("missing") or [n for n in lightwatch.expected(self._light.L) if n not in (self._light.keys or [])]
+            blocked = last.get("blocked") or lightwatch.blockers(missing, lightwatch.running_processes())
+            return lightreport.text(st, missing=missing, blocked=blocked, usb=lightreport.usb_lighting_devices(),
+                                    log_tail=self._light.host.log_tail(25))
+        except Exception as e:  # noqa: BLE001
+            return ["", f"Lighting: couldn't read ({e})"]
 
     def feedback_send(self, text, include_diag=False):
         text = (text or "").strip()

@@ -16,9 +16,9 @@ const STYLES = [
     lights: (s) => { s.add(new T.HemisphereLight(0xe6ecff, 0x0a0c10, 1.1)); const k = new T.DirectionalLight(W_, 1.1); k.position.set(2, 3, 1.5); s.add(k); },
     colours: { shell: 0x1c222e, dark: 0x12161e, metal: 0x3a4252, board: 0x141a22, fan: 0x2a3140, fanframe: 0x1a1f29, front: 0x171c26, shroud: 0x1a202b,
       rad: 0x232a36, ramheat: 0x262d3a, gpushroud: 0x1f2530, key: 0x202632, screen: 0x0b0e14, pump: 0x1d232e },
-    edges: { color: 0xc4cfdf, opacity: .55, angle: 20, glass: [0x6f86a8, .35], led: true, idle: 0x56627a },
+    edges: { color: 0x8a97ab, opacity: .7, angle: 20, glass: [0x6f86a8, .35], led: true, idle: 0x56627a },
     glass: [0x9fb4c8, .07], tint: (c) => c },
-  { id: "neon", name: "Neon night", desc: "Dark, smooth shapes with glowing RGB. Matches RigLab's dark themes - the current look.",
+  { id: "neon", name: "Neon night", desc: "A dark case with smooth shapes and glowing RGB - the current look.",
     tags: ["Dark themes", "Bright lights"], bg: "#0b0e14",
     lights: (s) => { s.add(new T.HemisphereLight(0xdde6ff, 0x101014, .9)); const k = new T.DirectionalLight(W_, 1.2); k.position.set(2, 3, 2.5); s.add(k); },
     colours: { shell: 0x262b35, dark: 0x0e1014, metal: 0x8a909a, board: 0x16181d, fan: 0x2a2e36, front: 0x15181e, key: 0x1b1e25, screen: 0x0a0c10 },
@@ -30,7 +30,7 @@ const STYLES = [
     glass: [W_, .16], tint: (c) => c.clone().lerp(new T.Color(W_), .35) },
   { id: "holo", name: "Hologram", desc: "See-through glowing outlines, like a sci-fi scan. The lightest to draw.",
     tags: ["Lightest", "Sci-fi"], bg: "#05080d", unlit: true, ghost: .2,
-    colours: { all: 0x0a1a24 }, edges: { color: 0x2ad4ff, opacity: .75, angle: 25, glass: [0x2ad4ff, .3], led: true, idle: 0x0e4a5e },
+    colours: { all: 0x0a1a24 }, edges: { color: 0x0794c4, opacity: .85, angle: 25, glass: [0x0794c4, .35], led: true, idle: 0x6fb2c8 },
     glass: [0x0a2a3a, .05], tint: (c) => c },
   { id: "toon", name: "Cartoon", desc: "Bold flat colours with dark outlines, like a game. Very clear at small sizes.",
     tags: ["Playful", "Easy to read"], bg: "#1a1f2e", toon: true, outline: 0x0b0d14,
@@ -171,6 +171,42 @@ function addFloor(sc, style, id, themeColour) {
   sc.fog = new T.Fog(style.bg, 3.5, 9);
 }
 
+/* ---------- 3.17.2: one neutral studio for every look - a white backdrop, bright at the top, with a light
+   shining straight down onto the PC (a bright pool on the floor and a soft shadow under it). Only the PC
+   itself changes between looks. ---------- */
+const STUDIO = { top: "#ffffff", mid: "#eef0f3", bottom: "#d5d9e0", floor: 0xd3d8df, fog: 0xe2e5ea };
+let studioBg = null;
+function studioBackdrop() {
+  if (studioBg) return studioBg;
+  const c = document.createElement("canvas"); c.width = 4; c.height = 256;
+  const g = c.getContext("2d"), gr = g.createLinearGradient(0, 0, 0, 256);
+  gr.addColorStop(0, STUDIO.top); gr.addColorStop(.55, STUDIO.mid); gr.addColorStop(1, STUDIO.bottom);
+  g.fillStyle = gr; g.fillRect(0, 0, 4, 256);
+  const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace;
+  return (studioBg = t);
+}
+function addStudio(sc, style) {
+  sc.background = studioBackdrop();
+  const size = 40, opts = { color: STUDIO.floor };
+  const m = style.unlit ? new T.MeshBasicMaterial(opts) : style.toon ? new T.MeshToonMaterial(opts)
+    : new T.MeshStandardMaterial({ ...opts, roughness: .85, metalness: 0, envMapIntensity: .2 });
+  sc.add(new T.Mesh(new T.PlaneGeometry(size, size).rotateX(-Math.PI / 2), m));
+  // the light from above: a bright pool on the floor around the PC...
+  const pool = new T.Mesh(new T.PlaneGeometry(2.6, 2.6).rotateX(-Math.PI / 2),
+    new T.MeshBasicMaterial({ map: SOFT, color: 0xffffff, transparent: true, opacity: .95, depthWrite: false }));
+  pool.position.y = .001; sc.add(pool);
+  // ...a soft shadow right under it...
+  const shadow = new T.Mesh(new T.PlaneGeometry(1.15, 1.15).rotateX(-Math.PI / 2),
+    new T.MeshBasicMaterial({ map: SOFT, color: 0x000000, transparent: true, opacity: .32, depthWrite: false }));
+  shadow.position.y = .002; sc.add(shadow);
+  // ...and real light from above for the looks that use lights
+  if (!style.unlit) {
+    const top = new T.DirectionalLight(0xffffff, style.toon ? .6 : .9); top.position.set(0, 6, .6); sc.add(top);
+    sc.add(new T.HemisphereLight(0xffffff, 0xcfd4dc, .35));
+  }
+  sc.fog = new T.Fog(STUDIO.fog, 4, 11);
+}
+
 /* soft round patch texture: the shadow under the PC in the studio style */
 const SOFT = (() => {
   const c = document.createElement("canvas"); c.width = c.height = 64;
@@ -211,6 +247,7 @@ function buildPc(scene, model, style) {
     put(frame, "fanframe", 0, 0, 0, g);
     led(part, put(new T.TorusGeometry(hole - 2, 2.5, 3, 20), "led", 0, 0, 12.5, g));
     const blades = new T.Group(); g.add(blades); spinners.push(blades);
+    blades.userData.part = part;                                                     // so it spins at that part's real fan speed
     const hub = size * .18;
     for (let i = 0; i < 5; i++) {                                                     // 5 swept blades (flat, few corners)
       const b = new T.Shape(); b.moveTo(hub, -9); b.lineTo(hole * .75, -14); b.lineTo(hole - 3, 2); b.lineTo(hole - 6, 16); b.lineTo(hub, 11); b.lineTo(hub, -9);
@@ -367,9 +404,9 @@ function buildPc(scene, model, style) {
   }
   const leds = consolidate(world, style, spinners);
   return { leds, spinners, H: unitsH, target: new T.Vector3(0, unitsH * .5, 0),
-    dist: model.form === "laptop" ? 1.95 : 2.0 + unitsH * .9 };
+    dist: (model.form === "laptop" ? 1.95 : 2.0 + unitsH * .9) * .74 };            // 3.17.2: starts closer to the PC
 }
 
 
-  return { STYLES, buildPc, addFloor, SOFT, FLOORS };
+  return { STYLES, buildPc, addFloor, addStudio, SOFT, FLOORS };
 }

@@ -3,6 +3,19 @@
 Version numbers: MAJOR.MINOR.PATCH. MINOR for new features (like 3.13), PATCH for fixes only (3.13.1).
 The full plain-English notes for each version are in README.txt ("NEW IN ...") and are what the update screen shows.
 
+## 3.17.2 - A live 3D PC in a white studio, lighting diagnostics
+- The 3D PC on Home stands in one neutral white studio for every look: a white backdrop that's brightest at the
+  top, with a light shining down onto the PC (a bright pool on the floor and a soft shadow). Only the PC changes
+  between looks, so the floor choice is gone (older settings still load)
+- The picture starts closer to the PC
+- Fans turn at their real speed (CPU, case and graphics card fans each follow their own sensor; a resting
+  graphics card fan stands still), with the speeds written under the picture
+- The lights show the colours RigLab is actually sending to each device right now (light_live, polled 4 times a
+  second while the picture is on screen), falling back to the effect when there's no live data
+- Copy diagnostic info now has a Lighting section: what the lighting service found, each fan channel's LED count,
+  devices seen before but missing now, apps that may be holding them (such as iCUE), and which RGB controllers
+  Windows can see on USB (for example a Corsair Lighting Node Pro)
+
 ## 3.17.1 - Customise the 3D PC on Home, developer edition
 - Home: a **Customise** button on the 3D picture (and next to Lighting) opens a side panel with the picture type
   (3D / 2D / Off), all seven looks, the floor and "My PC's parts". Changes show on the PC straight away, and Undo works

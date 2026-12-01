@@ -125,9 +125,43 @@ def test_looks_stay_light_and_built_in_code():
 
 def test_settings_and_home_use_the_new_choices():
     ex = (JS / "pages_extras.js").read_text(encoding="utf-8")
-    assert "rigLookSettings" in ex and "rig_look" in ex and "rig_floor" in ex and "rig_build" in ex
+    assert "rigLookSettings" in ex and "rig_look" in ex and "rig_build" in ex
+    # 3.17.2 (Eden): one white studio for every look, so there's no floor to pick any more
+    assert "rig_floor" not in ex and 'K.addStudio(sc, style)' in (JS / "rig3d.js").read_text(encoding="utf-8")
     assert "Detected" in ex and "Laptops always show a laptop" in ex
     scene = (JS / "rig3d.js").read_text(encoding="utf-8")
     assert "RigModel.customise(" in scene and "RigModel.extras(" in scene and "rig-extra-bar" in scene
     css = (ROOT / "riglab" / "web" / "app.css").read_text(encoding="utf-8")
     assert ".rig-extras" in css and ".rig-look" in css
+
+
+def test_live_fans_and_lights_logic():
+    """3.17.2: fans turn at the real speed and the lights show the real colours."""
+    import json
+    import subprocess
+    code = (f'const R=require({json.dumps(str(JS / "rigmodel.js"))});'
+            'const S=[{type:"GpuNvidia",kind:"Fan",name:"GPU Fan 1",value:0},{type:"SuperIO",kind:"Fan",name:"CPU Fan",value:1150},'
+            '{type:"SuperIO",kind:"Fan",name:"Chassis Fan #1",value:900},{type:"SuperIO",kind:"Fan",name:"Chassis Fan #2",value:0},'
+            '{type:"SuperIO",kind:"Fan",name:"AIO Pump",value:2800},{type:"SuperIO",kind:"Temperature",name:"CPU",value:50}];'
+            'const sp=R.fanSpeeds(S);'
+            'const m={parts:{fans:["Corsair Lighting Node Pro"],strip:["Corsair Lighting Node Pro"],ram:["RAM"]},cooler:{type:"air"},gpu:{tier:"mid"}};'
+            'const live=R.liveParts(m,[{name:"Corsair Lighting Node Pro",zones:[{name:"Channel 1",cols:[[1,0,0],[2,0,0]]},{name:"Channel 2",cols:[[0,0,9]]}]},'
+            '{name:"RAM",zones:[{name:"Z",cols:[[5,5,5]]}]},{name:"Not in the PC",zones:[{name:"Z",cols:[[7,7,7]]}]}]);'
+            'console.log(JSON.stringify({sp,none:R.fanSpeeds([]),rates:[R.spinRate(null),R.spinRate(0),R.spinRate(1500),R.spinRate(9000)],'
+            'spread:R.spread([[1],[2]],4),empty:R.spread([],3),live,words:R.fanWords(sp,m)}))')
+    r = json.loads(subprocess.run(["node", "-e", code], capture_output=True, text=True, check=True).stdout)
+    assert r["sp"] == {"cooler": 1150, "fans": 900, "gpu": 0}          # the empty header (0) and the pump are left out
+    assert r["none"] == {"cooler": None, "fans": None, "gpu": None}
+    assert r["rates"][0] == 6 and r["rates"][1] == 0 and 2 < r["rates"][2] < r["rates"][3] == 16
+    assert r["spread"] == [[1], [1], [2], [2]] and r["empty"] == []
+    assert r["live"] == {"fans": [[1, 0, 0], [2, 0, 0]], "strip": [[0, 0, 9]], "ram": [[5, 5, 5]]}
+    assert r["words"] == [["CPU fan", "1,150 rpm"], ["Case fans", "900 rpm"], ["Graphics card fans", "resting (0 rpm)"]]
+
+
+def test_live_colours_split_by_zone():
+    from riglab.core.lighting import split_zones
+    cols = [(i, 0, 0) for i in range(100)]
+    z = split_zones(cols, [("Channel 1", 80), ("Channel 2", 20), ("Empty", 0)], 48)
+    assert [x["name"] for x in z] == ["Channel 1", "Channel 2"] and len(z[0]["cols"]) == 38 and len(z[1]["cols"]) == 10
+    assert z[1]["cols"][0] == [80, 0, 0]
+    assert split_zones([(1, 2, 3)], [("A", 1)], 48) == [{"name": "A", "cols": [[1, 2, 3]]}]

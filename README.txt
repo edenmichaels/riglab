@@ -1,5 +1,10 @@
-RigLab 3.17.1
+RigLab 3.17.2
 =============
+
+NEW IN 3.17.2
+  - The 3D PC on Home now stands in a white studio with a light shining down on it, whatever look you pick.
+  - It starts closer, its fans turn at their real speeds, and its lights show the colours your devices show now.
+  - Settings > About > Copy diagnostic info now says what's happening with your lighting devices and fan channels.
 
 NEW IN 3.17.1
   - Home: click "Customise" on the 3D picture of your PC to pick the look, the floor and your PC's parts.

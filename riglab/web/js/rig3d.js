@@ -63,7 +63,10 @@ class RigScene {
     this.renderer.outputColorSpace = T.SRGBColorSpace;
     host.append(this.renderer.domElement);
     this.camera = new T.PerspectiveCamera(32, 1, 0.05, 50);
-    this.cam = { yaw: 0.6, pitch: 0.3, dist: 3, auto: 1, idleAt: 0, drag: null, dir: 1 };
+    this.cam = { yaw: 0.6, pitch: 0.24, dist: 3, auto: 1, idleAt: 0, drag: null, dir: 1 };
+    this.spin = { fans: 6, cooler: 6, gpu: 6 };   // radians a second each fan group turns now (eases to the real speed)
+    this.spinWant = { fans: 6, cooler: 6, gpu: 6 };
+    this.live = null;                              // {part: [[r,g,b], ...]} - what the real lights show right now
     this.build(model, look, floor);
     this.bindInput();
     this.resize();
@@ -90,9 +93,8 @@ class RigScene {
     this.style = style;
     this.model = m;
     const sc = new T.Scene();
-    // Neon night (the default) uses the theme's own background, so it matches RigLab; the other looks have their own
-    const bg = style.id === "neon" ? this.css("--bg-2", "#0d1016") : new T.Color(style.bg);
-    sc.background = bg;
+    // 3.17.2: every look stands in the same white studio with a light shining down (rig3d_looks.js addStudio);
+    // only the PC itself changes between looks
     if (style.lights) style.lights(sc);
     if (style.env) {                                  // reflections come from a tiny made-up room, worked out once
       const pm = new T.PMREMGenerator(this.renderer), es = new T.Scene();
@@ -108,13 +110,7 @@ class RigScene {
     this.leds = pc.leds;                               // part -> [{mesh, r: [first, count], line, lr}] in LED order
     this.spinners = pc.spinners;
     this.target = pc.target;
-    K.addFloor(sc, { ...style, bg: "#" + bg.getHexString() }, floor, this.css("--panel-3", "#1c2029"));
-    if (style.blob) {                                 // a soft painted shadow under the PC (no shadow maths)
-      const b = new T.Mesh(new T.PlaneGeometry(1.3, 1.3).rotateX(-Math.PI / 2),
-        new T.MeshBasicMaterial({ map: K.SOFT, color: 0x000000, transparent: true, opacity: style.blob, depthWrite: false }));
-      b.position.y = 0.002;
-      sc.add(b);
-    }
+    K.addStudio(sc, style);
     this.scene = sc;
     this.baseDist = pc.dist;
     this.homeDist = this.cam.dist = pc.dist;
@@ -126,13 +122,20 @@ class RigScene {
 
   // ------------------------------------------------------------------ lighting: copies the real lights, always
   setLighting(L) { this.light = L; }
+  setLive(parts) { this.live = parts ? { parts, at: performance.now() } : null; }
+  setFans(speeds) {                                  // real fan speeds (RPM) -> how fast each group turns
+    for (const k of Object.keys(this.spinWant)) this.spinWant[k] = RigModel.spinRate(speeds[k]);
+    this.kick();
+  }
   paint(t) {
     const T = this.T, st0 = this.style, L = this.light, st = (L && L.state) || {}, parts = this.model.parts || {};
     const on = L && L.status === "running" && st.effect && st.effect !== "Off";
     const c1 = hexToRgb(st.color || "#00c8ff"), c2 = hexToRgb(st.color2 || "#ff00a0");
     const sp = st.speed || 1, br = st.brightness ?? 1;
     const cpu = (((App.snap || {}).summary || {}).cpu_temp) ?? 50;
+    const live = this.live && performance.now() - this.live.at < 1500 ? this.live.parts : null;
     const frame = (part, n) => {
+      if (live && live[part] && live[part].length) return RigModel.spread(live[part], n);   // the real colours, right now
       if (!on || typeof effectFrame !== "function") return null;
       try { return effectFrame(st.effect, t, n, c1, c2, sp, br, cpu, "rig3d-" + part); } catch { return null; }
     };
@@ -205,7 +208,7 @@ class RigScene {
     const c = this.cam, still = reduceMotion(), w = this.swing;
     if (!c.drag && now - c.idleAt > 3000) {                        // after 3 s alone it eases back to the slow swing
       c.auto = Math.min(1, c.auto + dt * 0.5);
-      c.pitch += (0.3 - c.pitch) * Math.min(1, dt * 1.5);
+      c.pitch += (0.24 - c.pitch) * Math.min(1, dt * 1.5);
       c.dist += (this.homeDist - c.dist) * Math.min(1, dt * 1.5);
       if (Math.abs(c.yaw - w.mid) > w.lim) c.yaw += (w.mid - c.yaw) * Math.min(1, dt);   // come back round to the front
     }
@@ -239,7 +242,10 @@ class RigScene {
     const t0 = performance.now();
     const t = (now - this.t0) / 1000;
     this.updateCamera(dt, now);
-    if (!reduceMotion()) for (const s of this.spinners) s.rotation.z += dt * 2.2;
+    if (!reduceMotion()) {
+      for (const k of Object.keys(this.spin)) this.spin[k] += (this.spinWant[k] - this.spin[k]) * Math.min(1, dt * 2);
+      for (const s of this.spinners) s.rotation.z += dt * (this.spin[s.userData.part] ?? this.spin.fans);
+    }
     this.paint(reduceMotion() ? 0 : t);
     this.renderer.render(this.scene, this.camera);
     const cost = performance.now() - t0;
@@ -319,7 +325,10 @@ const LightPreview = {
       const list = extras.length ? h("div.rig-extras", { "aria-label": "Other lit devices" }, h("div.rig-extras-h", "Also lit"),
         extras.map(x => h("div.rig-extra", h("span.rig-extra-n", { title: x.name }, x.name), h("span.rig-extra-k", x.kind), h("span.rig-extra-bar")))) : null;
       box.replaceChildren(stage);
-      if (list) { box.after(list); this.list = list; }         // just under the picture, so it never covers the PC
+      // live fan speeds, just under the picture
+      this.fanRow = h("div.rig-fans", { "aria-live": "off" });
+      const under = h("div.rig-under", this.fanRow, list);
+      box.after(under); this.list = under;                       // just under the picture, so it never covers the PC
       try {
         this.inst = new RigScene(stage, this.model, { look: RigModel.lookId(ui.rig_look), floor: RigModel.floorId(ui.rig_floor),
           onSlow: () => { if (Rig3D.forced()) return; this.tooSlow = true; this.mount(box, { onClick }); } });
@@ -329,8 +338,11 @@ const LightPreview = {
         this.tooSlow = true;
         return this.mount(box, { onClick });
       }
-      this.timers = [setInterval(() => this.refresh(), 3000), setInterval(() => this.checkGame(), 5000)];
+      this.timers = [setInterval(() => this.refresh(), 3000), setInterval(() => this.checkGame(), 5000),
+        setInterval(() => this.pollLive(), 250), setInterval(() => this.updateFans(), 1000)];
       this.refresh();
+      this.pollLive();
+      this.updateFans();
       this.mode = "3d";
     } else {
       box.replaceChildren(h("div.rig2d-stage", { onclick: onClick, role: "button", tabIndex: 0, title: "Open Lighting" }, RigPreview.build2d()));
@@ -343,6 +355,27 @@ const LightPreview = {
     if (!this.inst || document.hidden) return;
     if (!this.box || !this.box.isConnected) { this.unmount(); return; }
     try { this.inst.setLighting(await App.api.light_state()); } catch { /* keep the last */ }
+  },
+  /* the colours each device is showing right now, a few times a second (only while the 3D PC is on screen) */
+  async pollLive() {
+    if (!this.inst || document.hidden || this.inst.paused || this.livePending) return;
+    this.livePending = true;
+    try {
+      const r = App.api.light_live ? await App.api.light_live() : null;
+      if (this.inst) this.inst.setLive(r && r.ok && r.devices && r.devices.length ? RigModel.liveParts(this.model, r.devices) : null);
+    } catch { if (this.inst) this.inst.setLive(null); }
+    finally { this.livePending = false; }
+  },
+  /* real fan speeds: how fast each fan in the picture turns, and the words under it */
+  updateFans() {
+    if (!this.inst) return;
+    const sp = RigModel.fanSpeeds(((App.snap || {}).sensors) || []);
+    this.inst.setFans(sp);
+    if (this.fanRow) {
+      const words = RigModel.fanWords(sp, this.model);
+      this.fanRow.replaceChildren(...words.map(([k, v]) => h("span.rig-fan", h("span.rig-fan-dot" + (/stopped|resting/.test(v) ? ".off" : "")), h("span.muted", k + " "), h("b", v))));
+      this.fanRow.hidden = !words.length;
+    }
   },
   async checkGame() {
     if (!this.inst || document.hidden) return;
@@ -357,5 +390,6 @@ const LightPreview = {
     this.timers = [];
     if (this.inst) { this.inst.destroy(); this.inst = null; }
     if (this.list) { this.list.remove(); this.list = null; }
+    this.fanRow = null;
   },
 };
