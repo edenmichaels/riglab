@@ -19,6 +19,7 @@ import functools
 import inspect
 import logging
 import math
+import types
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
@@ -262,24 +263,27 @@ def guard_api(api, registry: Registry):
         fn = getattr(api, t.ui_method)
         if getattr(fn, "_registry_tool", None):
             continue
-        sig = inspect.signature(fn)
+        orig = getattr(type(api), t.ui_method, None)
+        if orig is None or not callable(orig):
+            continue
+        sig = inspect.signature(orig)
         hard = t.ui_hard
 
-        def make(fn=fn, sig=sig, hard=hard, tool=t):
-            @functools.wraps(fn)
-            def guarded(*a, **kw):
+        def make(orig=orig, sig=sig, hard=hard, tool=t):
+            def guarded(self_, *a, **kw):
                 if hard:
                     try:
-                        bound = sig.bind_partial(*a, **kw).arguments
+                        bound = sig.bind_partial(self_, *a, **kw).arguments
                     except TypeError:
                         bound = {}
-                    bad = validate({"type": "object", "properties": hard}, {k: v for k, v in bound.items() if v is not None})
+                    bad = validate({"type": "object", "properties": hard}, {k: v for k, v in bound.items() if v is not None and k != "self"})
                     if bad:
                         log.warning("blocked %s: %s", tool.name, bad)
                         return {"ok": False, "error": "RigLab blocked this because " + "; ".join(bad) + "."}
-                return fn(*a, **kw)
+                return orig(self_, *a, **kw)
+            functools.update_wrapper(guarded, orig)       # same name, docstring and arguments for pywebview
             guarded._registry_tool = tool.name
-            return guarded
+            return types.MethodType(guarded, api)         # a real bound method, like the one it replaces
         setattr(api, t.ui_method, make())
         wrapped.append(t.ui_method)
     return wrapped

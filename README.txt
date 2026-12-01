@@ -1,6 +1,33 @@
 RigLab 3.15.0
 =============
 
+NEW IN 3.17.0
+  RigLab Assistant - an AI helper that understands your PC
+  - Click "Ask RigLab" at the top of any screen. Ask things like "Why is my PC loud?" or "Why did it crash?",
+    or pick one of the starter questions. It knows which screen you're on.
+  - It looks at your PC's real readings first, explains what's going on in simple words with the real numbers,
+    and suggests one fix at a time.
+  - It can't change anything by itself. Every change is a card with Do it and Not now. Risky changes get a
+    safety backup first, then a 15-second "Keep these settings?" countdown and a one-minute temperature watch.
+    If you don't click Keep, or it gets too hot, RigLab puts things back.
+  - Unsafe values are blocked by RigLab itself, even if the AI asks for them.
+  - It can explain crashes, watch while you play to find what makes a game stutter (Game Doctor), set your
+    lights from a description ("like a sunset"), suggest what to upgrade first, and make a PC report to share
+    with names and serial numbers removed.
+  - Before your first chat it shows exactly what is sent (parts, readings, error codes, your message) and what
+    never is (files, names, passwords, serial numbers, browsing). "See what's sent" shows the last message.
+    Chats are saved on your PC only. Switch it off any time in Settings.
+  - Free: 5 chats a month. Pro: lots more, plus "Ask about this" on every Health Check card.
+  - Needs the internet. Without it, everything else in RigLab works and the chat points you to the free
+    Health Check.
+  A better free Health Check
+  - "Check my PC" now also looks for: memory running slower than it should (XMP off), one memory stick instead
+    of two, a stopped fan, drives that are failing or nearly full, repeated blue screens, hardware errors,
+    sudden power-offs, an old graphics driver, too many startup apps, a program hogging your PC, the battery-
+    saving plan on a desktop, Windows not updated, and no recent safety backup. Many have a Fix it button.
+  Fixes
+  - The Lighting page and Home's light switch work again (3.14 had broken them in the installed app).
+
 NEW IN 3.16.0
   Choose how the 3D PC on Home looks
   - Seven looks to pick from in Settings > Themes > 3D PC look: Neon night (the look you had before), Linework
