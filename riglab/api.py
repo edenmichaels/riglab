@@ -685,6 +685,59 @@ class Api:
         self.light_connect()
         return self.light_state()
 
+    def light_set(self, state):
+        before = dict(self._light.L["state"])
+        if (state or {}).get("effect") == "Off" and before.get("effect") not in (None, "Off"):
+            self._light.L["last_effect"] = before.get("effect")     # so "Lights on" on Home brings it back
+        self._light.set_state(**state)
+        after = dict(self._light.L["state"])
+        if after != before:
+            self._log("lighting", f"Lights: {after.get('effect', 'changed')}", before={"state": before}, after={"state": after}, merge="lighting")
+        return True
+
+    def light_device(self, key, settings):
+        ds = self._light.dev_settings(key)
+        before = {k: ds.get(k) for k in settings}
+        self._light.set_device(key, **settings)
+        if before != {k: ds.get(k) for k in settings}:
+            self._log("light_device", f"Lights: {key} settings", before={"key": key, "settings": before}, after={"key": key, "settings": settings},
+                      merge="light_device:" + key)
+        return self.light_state()
+
+    def light_zone(self, key, zone, size=None, per=None, empty=None):
+        self._light.set_zone(key, zone, size, per, empty)
+        self._light.set_test(key, zone, None)
+        return self.light_state()
+
+    def light_test(self, key, zone, spec=None):
+        self._light.set_test(key, zone, spec)
+        return True
+
+    def light_identify(self, key, zone=None):
+        """Light one device (or one zone) white for 3 s, everything else stays on the effect."""
+        e = self._light
+        d = next((x for x in e.device_list() if x["key"] == key), None)
+        if not d:
+            return False
+        zs = [z for z in d["zones"] if zone is None or z["name"] == zone]
+        for z in zs:
+            e.set_test(key, z["name"], {"kind": "solid", "size": z["leds"]})
+
+        def clear():
+            time.sleep(3)
+            for z in zs:
+                e.set_test(key, z["name"], None)
+        threading.Thread(target=clear, daemon=True).start()
+        return True
+
+    def startup_log(self):
+        """Advanced view -> RigLab setup: what RigLab did at start-up and in the background (lighting scans,
+        wake from sleep, devices plugged in), newest first."""
+        ev = getattr(self._app, "events", None)
+        if ev is None:
+            return {"items": [], "text": "Nothing logged yet."}
+        return {"items": ev.items(200), "text": ev.text(200)}
+
     def light_rescan(self):
         """Rescan button: a real fresh hardware scan (restarts RigLab's lighting service), then reapply the effect."""
         w = getattr(self._app, "lightwatch", None)
