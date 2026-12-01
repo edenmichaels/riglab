@@ -1,5 +1,10 @@
-RigLab 3.17.3
+RigLab 3.17.4
 =============
+
+NEW IN 3.17.4
+  - The 3D PC now stands on a desk in a futuristic studio. Pick from 7 desks in Customise (glass, carbon fibre,
+    neon grid, gloss black, marble, walnut, oak). Shiny desks reflect the PC and its RGB.
+  - Softer lighting, a glow around every light, and smoother colour flow.
 
 NEW IN 3.17.3
   - If a lighting controller (like a Corsair Lighting Node Pro) is plugged in but has stopped answering,

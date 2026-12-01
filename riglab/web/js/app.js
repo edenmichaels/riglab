@@ -251,7 +251,7 @@ async function refreshHealth() {
   } catch { return []; }
 }
 
-const WEB_VERSION = "3.17.3";      // must match APP_VERSION in riglab/core/config.py (checked by a test)
+const WEB_VERSION = "3.17.4";      // must match APP_VERSION in riglab/core/config.py (checked by a test)
 
 async function start() {
   Splash.show();

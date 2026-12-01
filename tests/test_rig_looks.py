@@ -38,14 +38,14 @@ def custom(hw, choices):
 def test_python_and_javascript_list_the_same_choices():
     from riglab.api import RIG_BUILD, RIG_FLOORS, RIG_LOOKS
     assert tuple(js("R.LOOKS.map(l => l[0])")) == RIG_LOOKS and RIG_LOOKS[0] == "neon"        # neon = the 3.15 look
-    assert tuple(js("R.FLOORS.map(f => f[0])")) == RIG_FLOORS and RIG_FLOORS[0] == "theme"
+    assert tuple(js("R.FLOORS.map(f => f[0])")) == RIG_FLOORS and RIG_FLOORS[0] == "glass"
     jsb = js("Object.fromEntries(Object.entries(R.BUILD_OPTIONS).map(([k, [, l]]) => [k, l.map(o => o[0])]))")
     assert {k: tuple(v) for k, v in jsb.items()} == RIG_BUILD
     looks = (JS / "rig3d_looks.js").read_text(encoding="utf-8")
     for look in RIG_LOOKS:
         assert f'id: "{look}"' in looks, look                                   # every look can be drawn
-    for floor in RIG_FLOORS[1:]:
-        assert re.search(rf"\b{floor}: \{{", looks), floor
+    for floor in RIG_FLOORS:                                                  # every desk is drawn in rig3d_looks.js
+        assert re.search(rf"\b{floor}: \{{ name:", looks), floor
 
 
 def test_settings_are_cleaned_and_older_settings_still_load(tmp_path):
@@ -55,13 +55,13 @@ def test_settings_are_cleaned_and_older_settings_still_load(tmp_path):
     f.write_text(json.dumps({"ui": {"theme": "dark", "rig_preview": "3d"}}), encoding="utf-8")   # a 3.15 file: none of the new keys
     ui = Config(f).data["ui"]
     assert js(f"[R.lookId({json.dumps(ui.get('rig_look'))}), R.floorId({json.dumps(ui.get('rig_floor'))}), R.cleanBuild({json.dumps(ui.get('rig_build'))})]") == \
-        ["neon", "theme", {}]                                                   # = exactly what 3.15 showed, plus the floor
+        ["neon", "glass", {}]                                                   # older settings load; desk defaults to glass
     v = ui_values({"rig_look": "chrome", "rig_floor": "walnut", "rig_build": {"case": "open", "cooler": "nitrogen", "gpu": "none", "x": 1}})
     assert v == {"rig_look": "chrome", "rig_floor": "walnut", "rig_build": {"case": "open", "gpu": "none"}}
     assert ui_values({"rig_look": "sparkly", "rig_floor": 3, "rig_build": "atx"}) == {}
     assert ui_values({"rig_look": None, "rig_floor": None, "rig_build": None}) == {"rig_look": "neon", "rig_floor": "theme", "rig_build": {}}   # undo
     assert js('R.cleanBuild({case: "itx", fans: "loads", gpu: "mid"})') == {"case": "itx", "gpu": "mid"}
-    assert js('[R.lookId("nope"), R.floorId(null)]') == ["neon", "theme"]
+    assert js('[R.lookId("nope"), R.floorId(null)]') == ["neon", "glass"]
 
 
 def test_nothing_chosen_draws_what_was_detected():
@@ -113,7 +113,9 @@ def test_looks_stay_light_and_built_in_code():
     scene = (JS / "rig3d.js").read_text(encoding="utf-8")
     assert subprocess.run(["node", "--check", str(JS / "rig3d_looks.js")]).returncode == 0
     assert "consolidate(" in looks and "mergeGeos(" in looks                       # one drawing call per material
-    for heavy in ("PointLight", "SpotLight", "shadowMap", "MeshPhysicalMaterial", "GLTFLoader", ".glb", ".gltf", "TextureLoader", ".png", ".jpg"):
+    # 3.17.4 (Eden wanted the RGB reflected): a few coloured point lights, one per lit part group, never more
+    assert "PointLight" not in looks and scene.count("new T.PointLight") == 1 and 'groups = { fans: ["fans"], gpu: ["gpu"], cooler: ["cooler"], inside:' in scene
+    for heavy in ("SpotLight", "shadowMap", "MeshPhysicalMaterial", "GLTFLoader", ".glb", ".gltf", "TextureLoader", ".png", ".jpg"):
         assert heavy not in looks and heavy not in scene, heavy
     assert 'add("js/rig3d_looks.js")' in scene and 'add("js/vendor/three.js")' in scene   # only loaded for the 3D picture
     assert "Math.min(window.devicePixelRatio || 1, 1.25)" in scene
@@ -127,7 +129,8 @@ def test_settings_and_home_use_the_new_choices():
     ex = (JS / "pages_extras.js").read_text(encoding="utf-8")
     assert "rigLookSettings" in ex and "rig_look" in ex and "rig_build" in ex
     # 3.17.2 (Eden): one white studio for every look, so there's no floor to pick any more
-    assert "rig_floor" not in ex and 'K.addStudio(sc, style)' in (JS / "rig3d.js").read_text(encoding="utf-8")
+    # 3.17.4 (Eden): the floor is back as a choice of desks
+    assert "rig_floor" in ex and 'K.addStudio(sc, style, floor)' in (JS / "rig3d.js").read_text(encoding="utf-8")
     assert "Detected" in ex and "Laptops always show a laptop" in ex
     scene = (JS / "rig3d.js").read_text(encoding="utf-8")
     assert "RigModel.customise(" in scene and "RigModel.extras(" in scene and "rig-extra-bar" in scene
