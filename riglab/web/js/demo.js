@@ -125,7 +125,7 @@ class DemoApi {
     return v.toFixed(1) + " " + d.unit;
   }
   // ------------------------------------------------------------ api
-  async info() { const ui = this.uiCfg ||= this._uiLoad(); return { ui, view: ui.view || "simple", lights: window.EXPLAIN_DATA ? window.EXPLAIN_DATA.lights : {}, version: "3.15.0", admin: true, sensor_driver: true, windows_name: "Alex Preview", platform: "win32", demo: true, status: this.status() }; }
+  async info() { const ui = this.uiCfg ||= this._uiLoad(); return { ui, view: ui.view || "simple", lights: window.EXPLAIN_DATA ? window.EXPLAIN_DATA.lights : {}, version: "3.16.0", admin: true, sensor_driver: true, windows_name: "Alex Preview", platform: "win32", demo: true, status: this.status() }; }
   status() { return { "LibreHardwareMonitor": "active", "liquidctl (fan hubs / AIOs)": "active", "NVIDIA NVML": "active", psutil: "active" }; }
   async snapshot() {
     this.sample(0);
@@ -340,7 +340,7 @@ class DemoApi {
   async gpu_runs() { return this.gtRuns ||= []; }
   async gpu_run_edit(id, label, score, del) { const r = this.gtRuns || []; const x = r.find(q => q.id === id); if (x && del) r.splice(r.indexOf(x), 1); else if (x && score) x.stats.score = +score; return r; }
   async ui_set(v) {
-    const ui = (this.uiCfg ||= this._uiLoad()), names = { theme: "theme", accent: "highlight colour", text_scale: "text size", reduce_motion: "animations", pins: "tools pinned to Home" };
+    const ui = (this.uiCfg ||= this._uiLoad()), names = { theme: "theme", accent: "highlight colour", text_scale: "text size", reduce_motion: "animations", pins: "tools pinned to Home", rig_look: "3D PC look", rig_floor: "3D floor", rig_build: "3D PC parts" };
     const changed = Object.keys(v).filter(k => k in names && ui[k] !== v[k]);
     if (changed.length && !v._undo) this._log("appearance", "Look changed: " + changed.map(k => names[k]).join(", "),
       Object.fromEntries(changed.map(k => [k, ui[k] ?? null])), Object.fromEntries(changed.map(k => [k, v[k]])), true, "you", "Low", "appearance");
@@ -793,7 +793,7 @@ class DemoApi {
   async update_download() { this._upd = Date.now(); return this.update_status(); }
   async update_status() { const k = this._upd ? Math.min(1, (Date.now() - this._upd) / 3000) : 0; return { busy: !!this._upd && k < 1, progress: k, msg: k < 1 ? "Downloading…" : "Ready to install. RigLab will close, update, and open again.", ready: k >= 1, version: "3.14.0", notes: "" }; }
   async update_install() { return { ok: false, msg: "Preview mode - nothing to install." }; }
-  async diagnostics_copy() { return { ok: true, text: "RigLab 3.15.0 (preview)\nWindows: Windows-11-10.0.26100\nAdmin: True\nCPU: AMD Ryzen 7 7800X3D\nGPU: NVIDIA GeForce RTX 4070 SUPER" }; }
+  async diagnostics_copy() { return { ok: true, text: "RigLab 3.16.0 (preview)\nWindows: Windows-11-10.0.26100\nAdmin: True\nCPU: AMD Ryzen 7 7800X3D\nGPU: NVIDIA GeForce RTX 4070 SUPER" }; }
   async feedback_send(text) { return (text || "").trim().length < 3 ? { ok: false, error: "Type a few words first." } : { ok: true, msg: "Thanks! (Preview - nothing was sent.)" }; }
   async privacy_list() {
     return [["Internet speed test", "When you click Start on Speed Test", "Test data only", "speed.cloudflare.com"],

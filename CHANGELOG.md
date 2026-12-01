@@ -3,6 +3,20 @@
 Version numbers: MAJOR.MINOR.PATCH. MINOR for new features (like 3.13), PATCH for fixes only (3.13.1).
 The full plain-English notes for each version are in README.txt ("NEW IN ...") and are what the update screen shows.
 
+## 3.16.0 - 3D PC looks, floors and parts
+- rig3d_looks.js (new, loaded with three.js only for the 3D picture): seven looks (neon = 3.15 default, linework,
+  studio, holo, toon, blueprint, chrome); geometry merged per material (~30-80 draws instead of ~200-500), LED
+  colours via vertex colours, no point lights / shadow maps / physical materials; parts modelled in millimetres
+- Models: plain flat case outside (vent only at the back fan), real-size fans, AIO (front/top/side radiator),
+  air tower (fan front/back/both), low-profile air, GPU tiers, open test bench (Core P1-style, white), laptop
+  with hinge, bezel, blank screen, lit keyboard and light bar
+- Floor: infinite plane with fog; theme colour (default), oak / walnut timber drawn in code, or solid colours
+- rigmodel.js: LOOKS / FLOORS / BUILD_OPTIONS, customise() applies Settings choices with real fit limits,
+  extras() lists keyboard / speakers / mouse (shown under the picture with live gradient bars, no longer modelled)
+- Settings > Themes: 3D PC look, Floor, My PC's parts ("Detected" by default). New ui keys rig_look, rig_floor,
+  rig_build (validated in ui_values; missing = 3.15 behaviour; undo-safe). Camera swings around the front
+- Tests: tests/test_rig_looks.py
+
 ## 3.15.0 - new Home and a 3D lighting preview
 - Home: welcome / lighting / favourites-dock grid, fewer borders, container-query layout (stacks when narrow)
 - Greeting with the Windows first name (GetUserNameEx display name), Settings override, never null/blank

@@ -1741,11 +1741,18 @@ OVERLAY_KEYS = ("enabled", "stats", "layout", "size", "opacity", "text_color", "
 
 APPEARANCE_KEYS = {"theme": "theme", "accent": "highlight colour", "text_scale": "text size", "reduce_motion": "animations",
                    "pins": "favourites", "rig_preview": "lighting preview", "display_name": "your name", "style": "card style", "accent_follow": "colours follow lighting",
-                   "titlebar": "title bar"}
+                   "titlebar": "title bar", "rig_look": "3D PC look", "rig_floor": "3D floor", "rig_build": "3D PC parts"}
 SETTING_NAMES = {"alerts": "too-hot warnings", "logging": "logging", "openrgb": "lighting service", "liquidctl": "fan hubs",
                  "minimize_to_tray": "keep running", "poll_interval_ms": "sensor refresh", "start_minimized": "start hidden"}
 THEME_IDS = ("dark", "light", "system", "dracula", "nord", "catppuccin", "gruvbox", "solarized", "tokyo", "onedark", "contrast")
 ACCENTS = ("theme", "cyan", "violet", "emerald", "amber", "crimson", "ocean", "mono")
+# 3.16 Home 3D PC: the look, the floor, and "my PC's parts" (anything missing = what RigLab detected).
+# Keep in step with LOOKS / FLOORS / BUILD_OPTIONS in web/js/rigmodel.js (tests/test_rig_looks.py checks they match).
+RIG_LOOKS = ("neon", "linework", "studio", "holo", "toon", "blueprint", "chrome")
+RIG_FLOORS = ("theme", "oak", "walnut", "black", "white", "grey", "navy")
+RIG_BUILD = {"case": ("full", "atx", "matx", "itx", "open"), "cooler": ("air", "low", "aio240", "aio360"),
+             "fanpos": ("front", "back", "both"), "fans": ("quiet", "standard", "airflow", "max"),
+             "gpu": ("high", "mid", "entry", "none")}
 TEXT_SCALES = (0.8, 1, 1.25, 1.5)
 
 
@@ -1859,6 +1866,12 @@ def ui_values(values: dict) -> dict:
             out[k] = v
         elif k == "rig_preview":                           # 3D / 2D / off (3.13 saved true/false)
             out[k] = "off" if v in (False, "off") else "2d" if v == "2d" else "3d"
+        elif k == "rig_look" and (v in RIG_LOOKS or v is None):     # None = undo back to the default look
+            out[k] = v or "neon"
+        elif k == "rig_floor" and (v in RIG_FLOORS or v is None):
+            out[k] = v or "theme"
+        elif k == "rig_build" and (isinstance(v, dict) or v is None):   # only known choices are kept; the rest stay "detected"
+            out[k] = {p: v[p] for p, ok in RIG_BUILD.items() if v.get(p) in ok} if v else {}
         elif k == "display_name" and isinstance(v, str):    # the name in Home's greeting ("" = use Windows' name)
             out[k] = " ".join(v.split())[:30]
         elif k == "pins" and isinstance(v, list):          # favourites: unlimited, in the user's order, no repeats

@@ -977,6 +977,14 @@ html.reduce-motion .skeleton { animation: none; }
 .rig3d-stage canvas { display: block; }
 .rig2d-stage { position: absolute; inset: 0; display: grid; place-items: center; cursor: pointer; padding: 12px; }
 .rig2d-stage .rig-svg { max-height: 100%; }
+/* 3.16: keyboard, speakers and mouse listed just under the picture, each with a live light bar */
+.rig-extras { display: flex; flex-direction: column; gap: 6px; padding: 8px 2px 0; }
+.rig-extras-h { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.rig-extra { display: grid; grid-template-columns: minmax(0, 1.2fr) auto minmax(60px, 1fr); gap: 10px; align-items: center; }
+.rig-extra-n { font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rig-extra-k { font-size: 12px; color: var(--muted); }
+.rig-extra-bar { height: 6px; border-radius: 999px; background: var(--panel-3); }
+.rig-extra-bar.off { background: var(--panel-3) !important; }
 .home-preview-why { position: absolute; left: 12px; right: 12px; bottom: 8px; text-align: center; }
 .home-light-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .home-eff-name { font-weight: 650; font-size: 17px; }
@@ -1023,3 +1031,16 @@ html.glass .home-welcome, html.glass .home-lighting, html.glass .home-dock {
 }
 @container (max-width: 520px) { .home-welcome { padding: 20px; } .home-hello { font-size: 24px; } .home-health { gap: 16px; } }
 .dock-track { align-items: stretch; } .dock-item { display: flex; } .dock-open { justify-content: flex-start; min-height: 96px; }
+
+/* 3.16 Settings → Themes: 3D PC look, floor and parts */
+.rig-look-set { display: flex; flex-direction: column; gap: 4px; }
+.opt.col { grid-template-columns: 1fr; gap: 10px; }
+.rig-looks { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; }
+.rig-look { display: flex; flex-direction: column; gap: 4px; text-align: left; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line);
+  background: var(--panel-2); color: var(--text); font: inherit; cursor: pointer; }
+.rig-look:hover { border-color: rgba(var(--accent-rgb), .5); }
+.rig-look.on { border-color: var(--accent); background: rgba(var(--accent-rgb), .12); }
+.rig-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.rig-sw { display: inline-block; width: 13px; height: 13px; border-radius: 4px; margin-right: 6px; vertical-align: -2px; border: 1px solid rgba(255,255,255,.25); }
+.rig-parts { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
+.rig-part { display: flex; flex-direction: column; gap: 5px; }
