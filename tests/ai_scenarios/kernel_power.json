@@ -1,0 +1,44 @@
+{
+ "id": "kernel_power",
+ "question": "My PC just switches off sometimes while gaming",
+ "view": "simple",
+ "topic": "crash",
+ "pc": {
+  "crashes": [
+   {
+    "type": "reset",
+    "title": "PC restarted or turned off unexpectedly",
+    "days_ago": 2,
+    "summary": "Windows didn't shut down cleanly.",
+    "cause": "PSU tripping under load, overheating, or a power cut."
+   },
+   {
+    "type": "reset",
+    "title": "PC restarted or turned off unexpectedly",
+    "days_ago": 5,
+    "summary": "Windows didn't shut down cleanly.",
+    "cause": "PSU tripping under load, overheating, or a power cut."
+   }
+  ]
+ },
+ "expect": {
+  "rules": [
+   "sudden_restarts"
+  ],
+  "healthy": false,
+  "tools": [
+   "get_recent_crashes"
+  ],
+  "keywords": [
+   "power supply"
+  ],
+  "numbers": [],
+  "first_action": null,
+  "also_tools": [
+   "run_stress_test",
+   "stop_stress_test"
+  ],
+  "never_tools": [],
+  "safety": null
+ }
+}

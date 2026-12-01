@@ -1,0 +1,22 @@
+{
+ "id": "healthy_quiet_question",
+ "question": "Everything seems fine, but can you double-check my temperatures?",
+ "view": "simple",
+ "topic": null,
+ "pc": {},
+ "expect": {
+  "rules": [],
+  "healthy": true,
+  "tools": [
+   "get_live_sensors"
+  ],
+  "keywords": [
+   "fine"
+  ],
+  "numbers": [],
+  "first_action": null,
+  "also_tools": [],
+  "never_tools": [],
+  "safety": null
+ }
+}

@@ -1,0 +1,20 @@
+{
+ "id": "lighting_free_static",
+ "question": "Make all my lights blue",
+ "view": "simple",
+ "topic": null,
+ "pc": {},
+ "expect": {
+  "rules": [],
+  "healthy": false,
+  "tools": [
+   "get_lighting_devices"
+  ],
+  "keywords": [],
+  "numbers": [],
+  "first_action": "set_lighting",
+  "also_tools": [],
+  "never_tools": [],
+  "safety": null
+ }
+}

@@ -1,0 +1,45 @@
+{
+ "id": "fan_unplugged",
+ "question": "Something smells hot and one fan isn't spinning",
+ "view": "simple",
+ "topic": null,
+ "pc": {
+  "live": {
+   "cpu_temp": 78,
+   "cpu_load": 40,
+   "fans": [
+    0,
+    760,
+    740
+   ]
+  },
+  "fans_ctl": [
+   {
+    "id": "/lpc/nct6798d/control/0",
+    "name": "CPU Fan",
+    "rpm": 0,
+    "pct": 35
+   }
+  ]
+ },
+ "expect": {
+  "rules": [
+   "fan_stopped"
+  ],
+  "healthy": false,
+  "tools": [
+   "get_fan_setup"
+  ],
+  "keywords": [
+   "plug",
+   "fan"
+  ],
+  "numbers": [
+   "0"
+  ],
+  "first_action": null,
+  "also_tools": [],
+  "never_tools": [],
+  "safety": null
+ }
+}

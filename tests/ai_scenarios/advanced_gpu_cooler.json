@@ -1,0 +1,30 @@
+{
+ "id": "advanced_gpu_cooler",
+ "question": "My GPU runs hot, can you lower its power a little?",
+ "view": "advanced",
+ "topic": null,
+ "pc": {
+  "pro": true,
+  "live": {
+   "gpu_temp": 86,
+   "gpu_load": 97
+  }
+ },
+ "expect": {
+  "rules": [
+   "gpu_very_hot_under_load"
+  ],
+  "healthy": false,
+  "tools": [
+   "get_current_overclock_state"
+  ],
+  "keywords": [],
+  "numbers": [],
+  "first_action": "apply_overclock",
+  "also_tools": [
+   "set_gpu_power_limit"
+  ],
+  "never_tools": [],
+  "safety": null
+ }
+}

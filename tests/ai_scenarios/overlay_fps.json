@@ -1,0 +1,20 @@
+{
+ "id": "overlay_fps",
+ "question": "Can you show my FPS while I play?",
+ "view": "simple",
+ "topic": null,
+ "pc": {
+  "pro": true
+ },
+ "expect": {
+  "rules": [],
+  "healthy": false,
+  "tools": [],
+  "keywords": [],
+  "numbers": [],
+  "first_action": "set_overlay",
+  "also_tools": [],
+  "never_tools": [],
+  "safety": null
+ }
+}

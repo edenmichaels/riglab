@@ -1,0 +1,33 @@
+{
+ "id": "xmp_off",
+ "question": "Is my memory set up right?",
+ "view": "simple",
+ "topic": null,
+ "pc": {
+  "ram": {
+   "rated": 3600,
+   "running": 2133
+  }
+ },
+ "expect": {
+  "rules": [
+   "ram_xmp_off"
+  ],
+  "healthy": false,
+  "tools": [
+   "get_system_overview"
+  ],
+  "keywords": [
+   "XMP",
+   "BIOS"
+  ],
+  "numbers": [
+   "2133",
+   "3600"
+  ],
+  "first_action": null,
+  "also_tools": [],
+  "never_tools": [],
+  "safety": null
+ }
+}

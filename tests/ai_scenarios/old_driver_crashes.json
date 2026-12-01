@@ -1,0 +1,54 @@
+{
+ "id": "old_driver_crashes",
+ "question": "My games keep crashing to the desktop",
+ "view": "simple",
+ "topic": "crash",
+ "pc": {
+  "gpu": {
+   "driver_date": "2024-06-01",
+   "driver": "31.0.15.3623"
+  },
+  "crashes": [
+   {
+    "type": "gpu",
+    "title": "Graphics driver crash / reset",
+    "days_ago": 1,
+    "summary": "The graphics card stopped responding; Windows reset the driver.",
+    "cause": "Usually an unstable GPU tuning, GPU temperatures, or a driver bug."
+   },
+   {
+    "type": "gpu",
+    "title": "Graphics driver crash / reset",
+    "days_ago": 3,
+    "summary": "The graphics card stopped responding; Windows reset the driver.",
+    "cause": "Usually an unstable GPU tuning, GPU temperatures, or a driver bug."
+   },
+   {
+    "type": "gpu",
+    "title": "Graphics driver crash / reset",
+    "days_ago": 6,
+    "summary": "The graphics card stopped responding; Windows reset the driver.",
+    "cause": "Usually an unstable GPU tuning, GPU temperatures, or a driver bug."
+   }
+  ]
+ },
+ "expect": {
+  "rules": [
+   "gpu_driver_old",
+   "graphics_driver_resets"
+  ],
+  "healthy": false,
+  "tools": [
+   "get_recent_crashes",
+   "get_driver_info"
+  ],
+  "keywords": [
+   "driver"
+  ],
+  "numbers": [],
+  "first_action": "open_windows_setting",
+  "also_tools": [],
+  "never_tools": [],
+  "safety": null
+ }
+}

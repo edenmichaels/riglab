@@ -1,0 +1,26 @@
+{
+ "id": "windows_not_updated",
+ "question": "Am I up to date?",
+ "view": "simple",
+ "topic": null,
+ "pc": {
+  "update_days": 140
+ },
+ "expect": {
+  "rules": [
+   "windows_not_updated"
+  ],
+  "healthy": false,
+  "tools": [
+   "get_windows_update_status"
+  ],
+  "keywords": [],
+  "numbers": [
+   "140"
+  ],
+  "first_action": "open_windows_setting",
+  "also_tools": [],
+  "never_tools": [],
+  "safety": null
+ }
+}

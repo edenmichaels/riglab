@@ -1,0 +1,38 @@
+{
+ "id": "upgrade_advisor",
+ "question": "What should I upgrade first?",
+ "view": "simple",
+ "topic": "upgrade",
+ "pc": {
+  "ram": {
+   "total": "8.0 GB",
+   "slots": [
+    "DIMM_A2"
+   ],
+   "stick_gb": 8
+  },
+  "live": {
+   "ram_load": 88
+  }
+ },
+ "expect": {
+  "rules": [
+   "ram_single_channel"
+  ],
+  "healthy": false,
+  "tools": [
+   "get_system_overview"
+  ],
+  "keywords": [
+   "memory"
+  ],
+  "numbers": [],
+  "first_action": null,
+  "also_tools": [
+   "get_benchmark_history",
+   "run_quick_benchmark"
+  ],
+  "never_tools": [],
+  "safety": null
+ }
+}

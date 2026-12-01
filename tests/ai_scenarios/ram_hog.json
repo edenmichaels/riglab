@@ -1,0 +1,39 @@
+{
+ "id": "ram_hog",
+ "question": "Everything is lagging right now",
+ "view": "simple",
+ "topic": null,
+ "pc": {
+  "live": {
+   "ram_load": 94,
+   "cpu_load": 40
+  },
+  "procs": [
+   {
+    "name": "chrome.exe",
+    "cpu_pct": 12,
+    "mem_mb": 9800,
+    "processes": 64
+   }
+  ]
+ },
+ "expect": {
+  "rules": [
+   "ram_hog"
+  ],
+  "healthy": false,
+  "tools": [
+   "get_top_processes"
+  ],
+  "keywords": [
+   "chrome"
+  ],
+  "numbers": [
+   "94"
+  ],
+  "first_action": null,
+  "also_tools": [],
+  "never_tools": [],
+  "safety": null
+ }
+}

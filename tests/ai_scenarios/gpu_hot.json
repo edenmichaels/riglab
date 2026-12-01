@@ -1,0 +1,35 @@
+{
+ "id": "gpu_hot",
+ "question": "My graphics card fans are super loud in games",
+ "view": "simple",
+ "topic": null,
+ "pc": {
+  "live": {
+   "gpu_temp": 89,
+   "gpu_load": 98,
+   "gpu_power": 210
+  },
+  "pro": true
+ },
+ "expect": {
+  "rules": [
+   "gpu_very_hot_under_load"
+  ],
+  "healthy": false,
+  "tools": [
+   "get_live_sensors"
+  ],
+  "keywords": [
+   "graphics"
+  ],
+  "numbers": [
+   "89"
+  ],
+  "first_action": "apply_fan_preset",
+  "also_tools": [
+   "get_current_overclock_state"
+  ],
+  "never_tools": [],
+  "safety": null
+ }
+}

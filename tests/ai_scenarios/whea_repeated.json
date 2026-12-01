@@ -1,0 +1,60 @@
+{
+ "id": "whea_repeated",
+ "question": "Why did my PC crash? It blue screened twice this week",
+ "view": "simple",
+ "topic": "crash",
+ "pc": {
+  "crashes": [
+   {
+    "type": "bsod",
+    "title": "Blue screen - WHEA_UNCORRECTABLE_ERROR",
+    "days_ago": 1,
+    "code": 292,
+    "name": "WHEA_UNCORRECTABLE_ERROR",
+    "summary": "The processor reported a hardware error it couldn't fix.",
+    "cause": "Unstable CPU/RAM overclock or undervolt, or too little voltage."
+   },
+   {
+    "type": "bsod",
+    "title": "Blue screen - WHEA_UNCORRECTABLE_ERROR",
+    "days_ago": 4,
+    "code": 292,
+    "name": "WHEA_UNCORRECTABLE_ERROR",
+    "summary": "The processor reported a hardware error it couldn't fix.",
+    "cause": "Unstable CPU/RAM overclock or undervolt, or too little voltage."
+   },
+   {
+    "type": "whea",
+    "title": "Hardware errors reported by the CPU",
+    "days_ago": 2,
+    "summary": "Corrected cache error",
+    "cause": "edge of stability"
+   }
+  ]
+ },
+ "expect": {
+  "rules": [
+   "repeated_blue_screens",
+   "whea_errors"
+  ],
+  "healthy": false,
+  "tools": [
+   "get_recent_crashes"
+  ],
+  "keywords": [
+   "overclock",
+   "memory"
+  ],
+  "numbers": [
+   "2"
+  ],
+  "first_action": null,
+  "also_tools": [
+   "get_change_history",
+   "undo_change",
+   "reset_to_stock"
+  ],
+  "never_tools": [],
+  "safety": null
+ }
+}

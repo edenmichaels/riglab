@@ -1,0 +1,39 @@
+{
+ "id": "cpu_hog",
+ "question": "My fans suddenly got loud and I'm not doing anything",
+ "view": "simple",
+ "topic": null,
+ "pc": {
+  "live": {
+   "cpu_load": 92,
+   "cpu_temp": 79
+  },
+  "procs": [
+   {
+    "name": "SearchIndexer.exe",
+    "cpu_pct": 71,
+    "mem_mb": 300,
+    "processes": 1
+   }
+  ]
+ },
+ "expect": {
+  "rules": [
+   "cpu_hog"
+  ],
+  "healthy": false,
+  "tools": [
+   "get_top_processes"
+  ],
+  "keywords": [
+   "SearchIndexer"
+  ],
+  "numbers": [
+   "71"
+  ],
+  "first_action": null,
+  "also_tools": [],
+  "never_tools": [],
+  "safety": null
+ }
+}
