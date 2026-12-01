@@ -125,7 +125,7 @@ class DemoApi {
     return v.toFixed(1) + " " + d.unit;
   }
   // ------------------------------------------------------------ api
-  async info() { const ui = this.uiCfg ||= this._uiLoad(); return { ui, view: ui.view || "simple", lights: window.EXPLAIN_DATA ? window.EXPLAIN_DATA.lights : {}, version: "3.13.0", admin: true, platform: "win32", demo: true, status: this.status() }; }
+  async info() { const ui = this.uiCfg ||= this._uiLoad(); return { ui, view: ui.view || "simple", lights: window.EXPLAIN_DATA ? window.EXPLAIN_DATA.lights : {}, version: "3.14.0", admin: true, sensor_driver: true, platform: "win32", demo: true, status: this.status() }; }
   status() { return { "LibreHardwareMonitor": "active", "liquidctl (fan hubs / AIOs)": "active", "NVIDIA NVML": "active", psutil: "active" }; }
   async snapshot() {
     this.sample(0);
@@ -258,7 +258,8 @@ class DemoApi {
     return { status: this.lightPaused ? "paused" : starting ? "starting" : "running", msg: starting ? "Detecting your RGB devices…" : "", error: null,
       stats: { fps: 30, leds, frames: 0, errors: 0 }, devices: devs, state: this.lightState ||= { effect: "Rainbow sweep", color: "#00c8ff", color2: "#ff00a0", speed: 1, brightness: 1 },
       effects: Object.keys(EFFECT_INFO).filter(e => e !== "Off").concat(["Off"]), palettes: Object.keys(FX_PALETTES), fan_types: { "LL120 / LL140": 16, "QL120 / QL140": 34, "HD120 RGB": 12, "ML120 / ML140 Pro RGB": 4, "SP120 RGB Elite": 8, "Lighting Node LED strip": 10, "LS100 strip (250 mm)": 15 },
-      orders: ["RGB", "RBG", "GRB", "GBR", "BRG", "BGR"], exe: "C:\\Program Files\\OpenRGB\\OpenRGB.exe", port: 6743,
+      orders: ["RGB", "RBG", "GRB", "GBR", "BRG", "BGR"], exe: "C:\\Program Files\\RigLab\\vendor\\openrgb\\OpenRGB.exe", port: 6743,
+      own_drivers: !!this._own, user_openrgb: false, native_supported: [{ name: "Logitech G560", state: "experimental" }, { name: "SteelSeries Apex 3", state: "needs a USB recording" }, { name: "Corsair Lighting Node Pro", state: "needs a USB recording" }],
       setup: devs.flatMap(d => d.zones.filter(z => z.unconfirmed).map(z => ({ key: d.key, zone: z.name }))),
       boot: starting ? { state: "none", say: "Windows just started, so RigLab is checking for your lights (this can take up to a minute)." }
         : { state: "good", say: `When RigLab started, it checked for your lights, found ${devs.length} devices and reapplied your last effect.` },
@@ -348,7 +349,7 @@ class DemoApi {
   async light_reset() { return true; }
   async light_connect() { this.lightPaused = false; this.lightT = Date.now(); return true; }
   async light_pause(on) { this.lightPaused = on; return on; }
-  async light_pick_exe() { return this.light_state(); }
+  async light_own_drivers(on) { this._own = !!on; return this.light_state(); }
   async light_set(s) {
     const cur = this.lightState || {};
     if (s.effect === "Off" && cur.effect && cur.effect !== "Off") this.lastEffect = cur.effect;
@@ -362,7 +363,6 @@ class DemoApi {
   async light_test() { return true; }
   async light_identify() { return true; }
   async light_rescan() { return this.light_state(); }
-  async light_fix_openrgb() { return "Restored your original OpenRGB settings."; }
   async light_report() { return "RigLab lighting report (preview mode)"; }
   async light_map() {
     const devs = this.lightDevs().filter(d => d.settings.enabled), fx = [];
@@ -761,13 +761,16 @@ class DemoApi {
     return { days: 30, checks: 5, changes: 7, undone: 1, freed: "3.4 GB", freed_bytes: 3.4e9, enough: true, score: 86, score_change: 15, points: pts, state: "good",
       lines: ["Health score 86/100 (up 15)", "7 changes made, 1 undone", "3.4 GB cleaned up"] };
   }
+  async pawnio_status() { return { installed: !!this._pawn, by_riglab: !!this._pawn, progress: this._pawnP || null }; }
+  async pawnio_install() { this._pawnP = { busy: true, msg: "Installing the sensor driver (PawnIO)…", ok: null }; setTimeout(() => { this._pawn = true; this._pawnP = { busy: false, ok: true, msg: "Sensor driver installed. Restart RigLab to see every sensor." }; }, 2500); return this._pawnP; }
+  async pawnio_remove() { this._pawnP = { busy: false, ok: true, msg: "Sensor driver removed." }; this._pawn = false; return this._pawnP; }
   async capabilities() { return { gputune: { ok: true, why: "" }, fans: { ok: true, why: "" }, overlay: { ok: true, why: "" } }; }
   async update_check() { return { available: true, version: "3.14.0", notes: "Quieter fan curves and a faster health check. (Preview - nothing is downloaded.)", msg: "RigLab 3.14.0 is ready to download." }; }
   async update_later() { return { ok: true, msg: "OK - RigLab will remind you in a week. You can update any time in Settings → About." }; }
   async update_download() { this._upd = Date.now(); return this.update_status(); }
   async update_status() { const k = this._upd ? Math.min(1, (Date.now() - this._upd) / 3000) : 0; return { busy: !!this._upd && k < 1, progress: k, msg: k < 1 ? "Downloading…" : "Ready to install. RigLab will close, update, and open again.", ready: k >= 1, version: "3.14.0", notes: "" }; }
   async update_install() { return { ok: false, msg: "Preview mode - nothing to install." }; }
-  async diagnostics_copy() { return { ok: true, text: "RigLab 3.13.0 (preview)\nWindows: Windows-11-10.0.26100\nAdmin: True\nCPU: AMD Ryzen 7 7800X3D\nGPU: NVIDIA GeForce RTX 4070 SUPER" }; }
+  async diagnostics_copy() { return { ok: true, text: "RigLab 3.14.0 (preview)\nWindows: Windows-11-10.0.26100\nAdmin: True\nCPU: AMD Ryzen 7 7800X3D\nGPU: NVIDIA GeForce RTX 4070 SUPER" }; }
   async feedback_send(text) { return (text || "").trim().length < 3 ? { ok: false, error: "Type a few words first." } : { ok: true, msg: "Thanks! (Preview - nothing was sent.)" }; }
   async privacy_list() {
     return [["Internet speed test", "When you click Start on Speed Test", "Test data only", "speed.cloudflare.com"],

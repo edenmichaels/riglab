@@ -3,6 +3,17 @@
 Version numbers: MAJOR.MINOR.PATCH. MINOR for new features (like 3.13), PATCH for fixes only (3.13.1).
 The full plain-English notes for each version are in README.txt ("NEW IN ...") and are what the update screen shows.
 
+## 3.14.0 - everything in one installer
+- OpenRGB 1.1 (official, unmodified) bundled in its own folder; run hidden as a 127.0.0.1-only server on port 6743
+  with its own settings; firewall rule blocks other computers; job object ends it with RigLab; restarts after a
+  crash (max 5 per 10 minutes) and re-applies the effect; never closes a user's own OpenRGB
+- PawnIO: installer task (ticked) runs the official signed installer silently, skips an existing install,
+  uninstall offers removal only if RigLab installed it (default keep); Settings add/remove; "Needs the sensor
+  driver" cards. Bundled only once the author allows it (until then downloaded at install time, signature checked)
+- GPL: OpenRGB licence text, exact source archive attached to each release, docs/THIRD-PARTY.md
+- Clean-room device layer (riglab/core/devices): Logitech G560 via HID++ 2.0 (experimental, off by default);
+  USB recording + analysis tools; removed the OpenRGB-derived Lighting Node driver and the old corsair_direct
+
 ## 3.13.0 - launch readiness
 - Plans & licences (Free / Pro / Lifetime, from `riglab/tiers.json`), signed offline licence files, 14-day trial,
   restore by email, device limit, Stripe checkout and billing portal; licence server in `server/`
@@ -11,7 +22,7 @@ The full plain-English notes for each version are in README.txt ("NEW IN ...") a
 - Visual refresh: live rig picture, sparklines, monthly summary, glass style, accent follows lighting, custom title bar,
   splash, empty-state drawings, Inter font, Lucide icons, Apply tick / Undone animation, skeletons, keyboard focus
 - Licences: own OpenRGB client (no GPL library), liquidctl left out of sale builds, pystray kept replaceable,
-  WinRing0 removed, PawnIO; credits in About; docs/THIRD-PARTY-LICENCES.md
+  WinRing0 removed, PawnIO; credits in About; docs/THIRD-PARTY.md
 - Installer: keep-settings question on uninstall, version info, publisher links, signing pipeline (exe, installer, uninstaller)
 - Docs: LAUNCH-GUIDE, CODE-SIGNING, STRIPE-TEST-PLAN, TESTING-WINDOWS, PERFORMANCE, PRIVACY-INTERNET, legal templates
 

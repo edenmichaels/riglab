@@ -16,7 +16,7 @@ This agreement is between you and [Your name], trading as [RigLab / your busines
    always after showing you what will change. Overclocking and tuning beyond factory settings carry risk; use
    them at your own judgement. Safety features (temperature monitoring, alerts and reset to stock) are always free.
 5. **Third-party software.** RigLab includes or works with open-source components listed in
-   THIRD-PARTY-LICENCES.md; their licences apply to those parts.
+   THIRD-PARTY.md; their licences apply to those parts.
 6. **Australian Consumer Law.** Our goods and services come with guarantees that cannot be excluded under the
    Australian Consumer Law. Nothing in this agreement limits those rights. For a major failure you are entitled
    to a refund or replacement. See our Refund Policy.

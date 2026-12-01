@@ -99,6 +99,26 @@ App.pages.tweaks = {
 
 // =================================================================== Health check
 App.pages.health = {
+  /* the sensor driver (PawnIO): add it, or remove it if RigLab put it there */
+  async drawDriver() {
+    const st = await App.api.pawnio_status();
+    const msg = h("div.small.muted", st.installed ? "Installed. RigLab uses it to read CPU temperatures, motherboard sensors and control fans."
+      : "Not installed. CPU temperatures, motherboard sensors and fan control need it.");
+    const run = (fn) => async () => {
+      let r = await App.api[fn]();
+      while (r && r.busy) { msg.textContent = r.msg; await new Promise(z => setTimeout(z, 800)); r = (await App.api.pawnio_status()).progress; }
+      toast((r && r.msg) || "Done", !(r && r.ok));
+      App.info.sensor_driver = (await App.api.pawnio_status()).installed;
+      this.drawDriver();
+    };
+    this.driverBox.replaceChildren(cardHead("Sensor driver (PawnIO)", "chip"), msg,
+      h("div.small.muted.mt", "Some anti-cheat systems (for example FACEIT) may flag it. If a game complains, you can remove it here."),
+      h("div.row.apply-row.mt", st.installed
+        ? (st.by_riglab ? h("button.btn", { onclick: run("pawnio_remove") }, icon("trash"), "Remove the sensor driver")
+          : h("span.small.muted", "Installed by another app, so RigLab leaves it alone."))
+        : h("button.btn.primary", { onclick: run("pawnio_install") }, icon("download"), "Install the sensor driver"),
+        infoBtn("pawnio")));
+  },
   async render(el) {
     this.el = el;
     el.append(plainHead("RigLab setup", "Checks that RigLab has everything it needs to read temperatures and control fans and lights. Press Fix it next to anything red.",
@@ -116,6 +136,8 @@ App.pages.health = {
       h("br"), "• A ", h("b", "Corsair Lighting Node"), " → lighting only; the fans' speed cables go to the motherboard.",
       h("br"), "• An ", h("b", "iCUE LINK System Hub"), " → not supported by open-source tools yet; use iCUE, or FanControl with the CorsairLink plugin."));
     el.append(isSimple() ? details("Why can't RigLab control my Corsair fans?", corsair) : corsair);
+    el.append(this.driverBox = h("div.card.mt", { "data-anchor": "sensordriver" }));
+    this.drawDriver();
     this.logBox = h("div.card.mt", { "data-anchor": "startlog" });
     el.append(this.logBox);
     this.drawLog();
@@ -240,12 +262,12 @@ function helpCard() {
 }
 
 function creditsList() {
-  const how = { bundled: "included", separate: "separate program", download: "downloaded when you click Install", build: "used to build the installer" };
+  const how = { bundled: "included", separate: "included as a separate program", download: "downloaded only when needed", build: "used to build the installer" };
   return details("Credits and licences", h("div.small", { style: { lineHeight: 1.7 } },
     (window.CREDITS || []).map(c => h("div", h("b", c.name), ` - ${c.licence}, ${how[c.how] || c.how}`, c.note ? h("span.muted", ` (${c.note})`) : null)),
     THEMES.filter(([, , c]) => /licen/i.test(c)).map(([, n, c]) => h("div.muted", n + " - " + c)),
     h("div", { style: { marginTop: "6px" } }, h("b", "Speed test"), " - uses Cloudflare's speed test servers (speed.cloudflare.com)."),
-    h("div.muted", "Full licence texts: docs/THIRD-PARTY-LICENCES.md in RigLab's folder and on the website.")));
+    h("div.muted", "Full licence texts: docs/THIRD-PARTY.md in RigLab's folder and on the website.")));
 }
 
 /* About → updates, crash reports, diagnostics, feedback and "what uses the internet" */

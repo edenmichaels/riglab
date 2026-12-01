@@ -1,5 +1,19 @@
-RigLab 3.13.0
+RigLab 3.14.0
 =============
+
+NEW IN 3.14.0
+  - One installer, nothing else to download yourself: RigLab now brings its own lighting service (OpenRGB 1.1,
+    the official version) and installs the sensor driver (PawnIO) for you while it installs.
+  - The installer asks "Install the sensor driver?" (ticked) and explains it. If you already have it, it's left
+    alone. You can add or remove it later in Settings > RigLab setup.
+  - Cards that need the sensor driver say "Needs the sensor driver" with an Install button.
+  - The lighting service runs hidden in the background (no window, no tray icon), only on this PC, and restarts
+    by itself if it ever stops - your last lighting effect comes straight back.
+  - If you run your own OpenRGB, RigLab never closes it: it uses it, or waits until you close it.
+  - Uninstalling asks whether to remove the sensor driver too (only if RigLab installed it; the answer is "keep"
+    unless you choose otherwise).
+  - New (off by default): RigLab's own drivers for a few devices, starting with the Logitech G560. Lighting >
+    Devices & setup.
 
 NEW IN 3.13.0
   Ready to sell

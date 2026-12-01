@@ -80,22 +80,102 @@ def tools():
         say("  Sensor library: already here")
     say("  Frame-rate capture (PresentMon): " + ("ok" if presentmon.ensure() else "not downloaded - RigLab fetches it on first use"))
 
-    orgb = VENDOR / "openrgb" / "OpenRGB.exe"
-    if not orgb.exists():
-        src = Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "OpenRGB"
-        if not (src / "OpenRGB.exe").exists():
-            say("  RGB drivers (OpenRGB) not installed - installing once with winget…")
-            run(["winget", "install", "-e", "--id", "CalcProgrammer1.OpenRGB", "--silent",
-                 "--accept-source-agreements", "--accept-package-agreements"], creationflags=NOWIN)
-        if (src / "OpenRGB.exe").exists():
-            shutil.copytree(src, VENDOR / "openrgb", dirs_exist_ok=True)
-    say("  RGB drivers (OpenRGB): " + ("ok" if orgb.exists() else "not bundled - the Lighting page offers the download"))
+    openrgb()
+    pawnio()
     # never ship the old WinRing0 driver: Windows Defender flags it (LibreHardwareMonitor 0.9.5+ and OpenRGB 1.0+
     # use the signed PawnIO driver instead)
     from riglab.core.pawnio import remove_winring0
     gone = remove_winring0([VENDOR])
     if gone:
         say(f"  removed {len(gone)} WinRing0 file(s) (flagged by Windows Defender) from the bundled tools")
+
+
+def _download(url: str, dest: Path, want_sha: str = "", label: str = "") -> bool:
+    """Download with a pinned SHA-256 when one is set. Without one, print the hash as a GitHub notice so it can be
+    pinned in riglab/core/bundled.py (trust on first use, then locked)."""
+    import hashlib
+    import urllib.request
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": "RigLab-build"})
+        with urllib.request.urlopen(req, timeout=120) as r, open(dest, "wb") as f:
+            shutil.copyfileobj(r, f)
+    except Exception as e:  # noqa: BLE001
+        say(f"  couldn't download {label or url}: {e}")
+        return False
+    got = hashlib.sha256(dest.read_bytes()).hexdigest()
+    if want_sha and got != want_sha:
+        dest.unlink()
+        fail(f"{label} download doesn't match its pinned SHA-256 (got {got}). Nothing was bundled.")
+    if not want_sha:
+        print(f"::notice title={label} SHA-256::{got}  (pin it in riglab/core/bundled.py)")
+    say(f"  {label}: sha256 {got[:16]}…")
+    return True
+
+
+def authenticode(path: Path) -> str:
+    """'Valid | <signer>' from Windows, or the reason it isn't valid."""
+    p = run(["powershell", "-NoProfile", "-Command",
+             f"$s = Get-AuthenticodeSignature -LiteralPath '{path}'; \"$($s.Status) | $($s.SignerCertificate.Subject)\""],
+            creationflags=NOWIN)
+    return (p.stdout or p.stderr or "").strip()
+
+
+def openrgb():
+    """The official, unmodified OpenRGB build in vendor/openrgb, with its licence and a pointer to its exact source."""
+    from riglab.core import bundled as B
+    dest = VENDOR / "openrgb"
+    stamp = dest / "RIGLAB-BUNDLED-VERSION.txt"
+    if (dest / "OpenRGB.exe").exists() and stamp.exists() and B.OPENRGB_VERSION in stamp.read_text(encoding="utf-8"):
+        say(f"  Lighting service (OpenRGB {B.OPENRGB_VERSION}): already here")
+        return
+    say(f"  Lighting service (OpenRGB {B.OPENRGB_VERSION}, official build)…")
+    import tempfile
+    import zipfile
+    tmp = Path(tempfile.mkdtemp(prefix="openrgb-"))
+    z = tmp / "openrgb.zip"
+    if not _download(B.OPENRGB_ZIP, z, B.OPENRGB_ZIP_SHA256, "OpenRGB zip"):
+        fail("OpenRGB couldn't be downloaded, so the lighting service can't be bundled. Check the internet and try again.")
+    with zipfile.ZipFile(z) as zf:
+        zf.extractall(tmp / "x")
+    exe = next((tmp / "x").rglob("OpenRGB.exe"), None)
+    if not exe:
+        fail("The OpenRGB download didn't contain OpenRGB.exe.")
+    if dest.exists():
+        shutil.rmtree(dest)
+    shutil.copytree(exe.parent, dest)                  # copied exactly as released - no file is changed
+    lic = dest / "LICENSE-OpenRGB-GPL-2.0.txt"
+    if not _download(B.OPENRGB_LICENSE_URL, lic, "", "OpenRGB licence") and os.environ.get("RIGLAB_COMMERCIAL") == "1":
+        fail("OpenRGB's licence text couldn't be downloaded - a sale build must include it.")
+    stamp.write_text(
+        f"OpenRGB {B.OPENRGB_VERSION} ({B.OPENRGB_TAG}, {B.OPENRGB_COMMIT}) - official unmodified Windows build\n"
+        f"Downloaded from: {B.OPENRGB_ZIP}\nLicence: GNU GPL version 2 (LICENSE-OpenRGB-GPL-2.0.txt)\n"
+        f"Exact source code: {B.OPENRGB_SOURCE_PAGE}\nSource archive: {B.OPENRGB_SOURCE}\n"
+        f"A copy of that source archive is also attached to every RigLab release on GitHub "
+        f"(OpenRGB-{B.OPENRGB_VERSION}-source.tar.gz). RigLab runs OpenRGB as a separate program and only talks to it "
+        f"over its network protocol on 127.0.0.1.\n", encoding="utf-8")
+    say("  Lighting service: ok")
+
+
+def pawnio():
+    """The official signed PawnIO installer, bundled only when allowed (RIGLAB_BUNDLE_PAWNIO=1). Otherwise the RigLab
+    installer downloads the same official file while installing."""
+    from riglab.core import bundled as B
+    dest = VENDOR / "pawnio" / "PawnIO_setup.exe"
+    if os.environ.get("RIGLAB_BUNDLE_PAWNIO") != "1":
+        if dest.exists():
+            dest.unlink()
+        say("  Sensor driver (PawnIO): downloaded by the installer while installing (bundling not switched on)")
+        return
+    if not dest.exists():
+        if not _download(B.PAWNIO_SETUP, dest, B.PAWNIO_SETUP_SHA256, "PawnIO installer"):
+            fail("The PawnIO installer couldn't be downloaded.")
+    sig = authenticode(dest)
+    if not sig.startswith("Valid"):
+        dest.unlink()
+        fail(f"The PawnIO installer's digital signature isn't valid ({sig}). Not bundled.")
+    print(f"::notice title=PawnIO signature::{sig}")
+    say(f"  Sensor driver (PawnIO {B.PAWNIO_VERSION}): bundled, signed by {sig.split('|', 1)[-1].strip()}")
 
 
 # ----------------------------------------------------------------------------- 2. RigLab.exe
@@ -148,7 +228,7 @@ def exe():
         fail("PyInstaller couldn't build RigLab.exe:\n" + tail)
     if VENDOR.exists():
         shutil.copytree(VENDOR, DIST / "RigLab" / "vendor", dirs_exist_ok=True)
-    lic = SRC / "docs" / "THIRD-PARTY-LICENCES.md"       # the licence audit ships next to RigLab.exe
+    lic = SRC / "docs" / "THIRD-PARTY.md"       # the licence audit ships next to RigLab.exe
     if lic.exists():
         shutil.copy2(lic, DIST / "RigLab" / lic.name)
     if signing():
@@ -226,7 +306,9 @@ def installer(ver):
             c = sign_cmd("$f")
             c = c if isinstance(c, str) else " ".join(f'"{x}"' if " " in x else x for x in c)
             signarg = [f"/Sriglab={c.replace(chr(34), '$q')}", "/DSign=1"]      # Inno: $f = the file, $q = a quote
-        p = run([iscc, "/Qp", *signarg, f"/DAppVer={ver}", f"/DDistDir={DIST / 'RigLab'}", f"/DSrcDir={SRC}", f"/O{tmp_out}",
+        from riglab.core import bundled as B
+        pawn = [f"/DPawnUrl={B.PAWNIO_SETUP}", f"/DPawnSha={B.PAWNIO_SETUP_SHA256}"]
+        p = run([iscc, "/Qp", *signarg, *pawn, f"/DAppVer={ver}", f"/DDistDir={DIST / 'RigLab'}", f"/DSrcDir={SRC}", f"/O{tmp_out}",
                  SRC / "installer" / "riglab.iss"])
         if p.returncode == 0 and built.exists():
             break

@@ -12,6 +12,8 @@ App.pages.cooling = {
     const S = isSimple();
     el.append(plainHead("Fans", "Make your PC quieter or cooler with one click. RigLab's safety rules always stay on.",
       "Cooling", "Custom fan and pump curves. Drag the points on the graph to shape how fast fans spin as things heat up."));
+    const nd = needsDriver("Fan control and motherboard fan speeds");
+    if (nd) el.append(h("div", { style: { marginBottom: "14px" } }, nd));
     this.top = h("div");
     el.append(this.top);
     this.list = h("div.fan-list");
