@@ -26,6 +26,7 @@ MODEL_DEEP = "claude-sonnet-5-5"         # crashes, many problems at once, long 
 FREE_CONVERSATIONS = "5"                 # chats per month on the free plan
 PRO_CONVERSATIONS = "300"                # Pro: generous
 LIFETIME_CONVERSATIONS = "150"           # Lifetime: same features, fair-use monthly cap
+DEVELOPER_CONVERSATIONS = "1000"          # Eden's own PCs (the secret DEVELOPER_MACHINES); the spend cap still applies
 MAX_CALLS_PER_CONVERSATION = "60"
 MAX_OUTPUT_TOKENS = "1200"
 RATE_PER_MINUTE_LICENCE = "20"

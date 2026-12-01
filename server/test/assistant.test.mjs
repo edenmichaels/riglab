@@ -1,7 +1,7 @@
 // node --test test/  - the assistant pass-through's pure parts (no Cloudflare, no Claude calls)
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { allowance, buildRequest, checkBody, chooseModel, limits, month, planFor, price, readToken, usageFrom } from "../src/assistant.js";
+import { allowance, isDeveloper, buildRequest, checkBody, chooseModel, limits, month, planFor, price, readToken, usageFrom } from "../src/assistant.js";
 import { SYSTEM_PROMPT, TOOL_NAMES } from "../src/assistant_data.js";
 import { b64url, signToken } from "../src/lib.js";
 
@@ -72,4 +72,16 @@ test("licence tokens are checked with the public key", async () => {
   assert.equal(await readToken("", pub), null);
   assert.equal(await readToken(t, ""), null);
   assert.ok(b64url);
+});
+
+test("developer PCs (the DEVELOPER_MACHINES secret) get the developer allowance; nobody else does", () => {
+  const env = { DEVELOPER_MACHINES: " abcdef0123456789abcd , 1111222233334444" };
+  assert.equal(isDeveloper("abcdef0123456789abcd", env), true);
+  assert.equal(isDeveloper("1111222233334444", env), true);
+  assert.equal(isDeveloper("abcdef0123456789abce", env), false);
+  assert.equal(isDeveloper("", env), false);
+  assert.equal(isDeveloper("short", { DEVELOPER_MACHINES: "short" }), false);
+  assert.equal(isDeveloper("abcdef0123456789abcd", {}), false);
+  assert.equal(allowance("developer", {}), 1000);
+  assert.equal(allowance("developer", { DEVELOPER_CONVERSATIONS: "50" }), 50);
 });

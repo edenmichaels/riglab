@@ -439,6 +439,8 @@ def test_friendly_messages_offline_quota_and_busy(monkeypatch, tmp_path):
     wait(c2, lambda: any(e["kind"] == "done" for e in c2.events))
     assert next(e for e in c2.events if e["kind"] == "error")["code"] == "offline"
     monkeypatch.setenv("RIGLAB_ASSISTANT_SERVER", "")
+    from riglab.core import licclient
+    monkeypatch.setattr(licclient, "SERVER", "")                              # a build with no server address
     c3 = session.Conversation(a)
     c3.send("hi")
     wait(c3, lambda: any(e["kind"] == "done" for e in c3.events))

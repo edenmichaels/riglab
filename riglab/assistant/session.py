@@ -467,7 +467,8 @@ class Assistant:
 
     def plan(self) -> str:
         try:
-            return "pro" if self.ctx._ent().has("lighting_fx") else "free"
+            e = self.ctx._ent()
+            return "developer" if e.plan == "developer" else "pro" if e.has("lighting_fx") else "free"
         except Exception:  # noqa: BLE001
             return "free"
 

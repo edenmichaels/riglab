@@ -3,6 +3,17 @@
 Version numbers: MAJOR.MINOR.PATCH. MINOR for new features (like 3.13), PATCH for fixes only (3.13.1).
 The full plain-English notes for each version are in README.txt ("NEW IN ...") and are what the update screen shows.
 
+## 3.17.1 - Customise the 3D PC on Home, developer edition
+- Home: a **Customise** button on the 3D picture (and next to Lighting) opens a side panel with the picture type
+  (3D / 2D / Off), all seven looks, the floor and "My PC's parts". Changes show on the PC straight away, and Undo works
+- When RigLab falls back to the flat 2D picture (no graphics card in use, slow PC, Reduce animations), it says why
+  and offers **Show 3D anyway**, with "Let RigLab decide again" to undo it
+- Developer edition (riglab/core/config.py EDITION = "developer"): every feature unlocked, no Free / Pro split and
+  nothing to buy. Settings → Plan shows "Developer edition" and this PC's ID. Every release stays a developer build
+  until Eden says otherwise (a test and the Release workflow both stop a public build)
+- Server: PCs listed in the secret DEVELOPER_MACHINES get the developer RigLab Assistant allowance
+  (DEVELOPER_CONVERSATIONS, 1000 a month). The monthly spend cap still applies
+
 ## 3.17.0 - RigLab Assistant
 - One-click server setup: GitHub → Actions → **Set up server** makes the Cloudflare database, the licence keys
   (private key straight into Cloudflare, never shown) and the server address, copies the secrets in and saves the

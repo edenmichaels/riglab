@@ -251,7 +251,7 @@ async function refreshHealth() {
   } catch { return []; }
 }
 
-const WEB_VERSION = "3.17.0";      // must match APP_VERSION in riglab/core/config.py (checked by a test)
+const WEB_VERSION = "3.17.1";      // must match APP_VERSION in riglab/core/config.py (checked by a test)
 
 async function start() {
   Splash.show();
@@ -259,7 +259,7 @@ async function start() {
   else { App.api = new DemoApi(); App.demo = true; }
   App.api = wrapApi(App.api);          // a Pro-only reply ({locked}) opens the one friendly upgrade sheet
   App.info = await App.api.info();
-  if (typeof Plan !== "undefined") Plan.load().then(st => { App.asstPro = !!st && ["lifetime", "subscription", "trial", "unlocked"].includes(st.plan); });
+  if (typeof Plan !== "undefined") Plan.load().then(st => { App.asstPro = !!st && ["lifetime", "subscription", "trial", "unlocked", "developer"].includes(st.plan); });
   const ui = App.info.ui || {};
   Theme.apply({ theme: ui.theme || Theme.cur.theme, accent: ui.accent || Theme.cur.accent, text_scale: ui.text_scale || 1, reduce_motion: !!ui.reduce_motion });
   App.view = (App.info.view || ui.view) === "advanced" ? "advanced" : "simple";

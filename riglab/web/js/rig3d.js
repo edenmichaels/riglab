@@ -24,6 +24,10 @@ const Rig3D = {
       .then(ok => !!(ok && window.THREE && typeof RigLooks === "function")));
   },
   /* can this PC draw 3D, and is it a real graphics card (not Windows' software fallback)? */
+  /* "Show 3D anyway" (Customise panel or the note under the picture): skip the software-graphics, slowness and
+     Reduce-animations fallbacks on this PC. A PC with no WebGL at all still gets 2D. */
+  forced() { try { return localStorage.getItem("riglab.force3d") === "1"; } catch { return false; } },
+  force(on) { try { if (on) localStorage.setItem("riglab.force3d", "1"); else localStorage.removeItem("riglab.force3d"); } catch { /* no storage */ } },
   probe() {
     try {
       const c = document.createElement("canvas");
@@ -33,8 +37,7 @@ const Rig3D = {
       const name = ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
       const lose = gl.getExtension("WEBGL_lose_context");
       if (lose) lose.loseContext();
-      let force = false;
-      try { force = localStorage.getItem("riglab.force3d") === "1"; } catch { /* no storage */ }   // developer testing only
+      const force = Rig3D.forced();
       return { webgl: true, softwareGpu: !force && /swiftshader|llvmpipe|basic render|software|softpipe/i.test(String(name)), renderer: String(name) };
     } catch {
       return { webgl: false, softwareGpu: false, renderer: "" };
@@ -297,7 +300,8 @@ const LightPreview = {
     this.unmount();
     const ui = App.info.ui || {};
     const probe = Rig3D.probe();
-    let choice = HomeLogic.choosePreview(ui.rig_preview, { ...probe, reduceMotion: reduceMotion(), tooSlow: this.tooSlow });
+    const force = Rig3D.forced();
+    let choice = HomeLogic.choosePreview(ui.rig_preview, { ...probe, reduceMotion: !force && reduceMotion(), tooSlow: !force && this.tooSlow });
     this.mode = choice.mode;
     this.why = choice.why;
     this.box = box;
@@ -318,7 +322,7 @@ const LightPreview = {
       if (list) { box.after(list); this.list = list; }         // just under the picture, so it never covers the PC
       try {
         this.inst = new RigScene(stage, this.model, { look: RigModel.lookId(ui.rig_look), floor: RigModel.floorId(ui.rig_floor),
-          onSlow: () => { this.tooSlow = true; this.mount(box, { onClick }); } });
+          onSlow: () => { if (Rig3D.forced()) return; this.tooSlow = true; this.mount(box, { onClick }); } });
         this.inst.onClick = onClick;
         if (list) this.inst.extraRows = [...list.querySelectorAll(".rig-extra-bar")].map((bar, i) => ({ bar, part: extras[i].part, leds: extras[i].leds }));
       } catch (e) {

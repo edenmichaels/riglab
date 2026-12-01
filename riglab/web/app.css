@@ -973,6 +973,25 @@ html.reduce-motion .skeleton { animation: none; }
 .home-preview { position: relative; flex: 1; min-height: 260px; border-radius: 12px; overflow: hidden;
   background: radial-gradient(120% 90% at 50% 100%, rgba(var(--accent-rgb), .10), transparent 60%), var(--bg-2); }
 .home-preview[hidden] { display: none; }
+/* 3.17.1: Customise button on the picture, and the side panel it opens */
+.home-preview-wrap { position: relative; flex: 1; display: flex; flex-direction: column; min-height: 0; }
+.rig-edit-btn { position: absolute; top: 10px; right: 10px; z-index: 2; display: inline-flex; align-items: center; gap: 6px;
+  padding: 6px 10px; border-radius: 999px; border: 1px solid var(--line-2); background: color-mix(in srgb, var(--panel) 80%, transparent);
+  color: var(--text); font: inherit; font-size: 13px; cursor: pointer; backdrop-filter: blur(6px); }
+.rig-edit-btn:hover, .rig-edit-btn:focus-visible { border-color: var(--accent); }
+.rig-edit-btn svg { width: 15px; height: 15px; color: var(--accent); }
+.home-preview[hidden] ~ .rig-edit-btn { display: none; }
+.rig-edit { position: fixed; top: 0; left: 0; bottom: 0; width: min(440px, 92vw); z-index: 60; overflow-y: auto;
+  display: flex; flex-direction: column; gap: 10px; padding: 16px 18px 24px; background: var(--panel);
+  border-right: 1px solid var(--line-2); box-shadow: var(--shadow); }
+.rig-edit-head { display: flex; align-items: center; gap: 8px; font-size: 16px; }
+.rig-edit-head svg { width: 18px; height: 18px; color: var(--accent); }
+.rig-edit-head .ibtn { width: 30px; height: 30px; display: grid; place-items: center; }
+.rig-edit-head .ibtn svg { width: 16px; height: 16px; color: var(--muted); }
+.rig-edit-body { display: flex; flex-direction: column; gap: 12px; }
+.rig-edit .rig-looks { grid-template-columns: 1fr 1fr; }
+@media (prefers-reduced-motion: no-preference) { .rig-edit { animation: rigEditIn .18s ease-out; } }
+@keyframes rigEditIn { from { transform: translateX(-24px); opacity: 0; } }
 .rig3d-stage { position: absolute; inset: 0; cursor: grab; } .rig3d-stage:active { cursor: grabbing; }
 .rig3d-stage canvas { display: block; }
 .rig2d-stage { position: absolute; inset: 0; display: grid; place-items: center; cursor: pointer; padding: 12px; }
@@ -1106,3 +1125,5 @@ html.glass .home-welcome, html.glass .home-lighting, html.glass .home-dock {
 .linkish { background: none; border: 0; padding: 0 2px; color: var(--muted); text-decoration: underline; cursor: pointer; font: inherit; }
 .linkish:hover { color: var(--accent); }
 .ask-mini { width: 22px; height: 22px; margin-left: 4px; } .ask-mini svg { width: 13px; height: 13px; color: var(--accent); }
+.linkbtn { border: 0; background: none; padding: 0; font: inherit; color: var(--accent); cursor: pointer; text-decoration: underline; }
+.home-preview-why { pointer-events: auto; }

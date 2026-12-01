@@ -20,7 +20,7 @@ INTERNET_USES = [
     ("Tool installs via winget", "Only when you click an Install button", "A normal winget install", "Microsoft's winget"),
     ("Licence activation, trial, restore, re-check", "When you click a Plan & licence button, and a quiet re-check about "
      "once a week if you have a subscription", "Your licence key or email, a one-way code for this PC, the PC's name",
-     "RigLab licence server"),
+     "RigLab licence server (riglab-licences on Cloudflare workers.dev)"),
     ("Buying and billing", "When you click Get Pro, Buy Lifetime or Billing", "Opens Stripe's secure checkout in your browser",
      "checkout.stripe.com, billing.stripe.com"),
     ("Update check", "Only if you turn on 'Check for updates' (off by default), or click Check now",

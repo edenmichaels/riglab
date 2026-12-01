@@ -31,8 +31,11 @@ App.pages.home = {
         this.mode, this.month,
         h("div.home-more", h("button.btn.ghost.sm", { onclick: () => go("dashboard") }, "More about my PC's health →"), colourKey())),
       h("aside.home-lighting", { "aria-label": "Lighting" },
-        h("div.home-sec-title", icon("light"), "Lighting", h("button.btn.sm.ghost", { onclick: () => go("lighting"), style: { marginLeft: "auto" } }, "Open →")),
-        this.preview, this.lightRow, this.effects, this.demoPick),
+        h("div.home-sec-title", icon("light"), "Lighting",
+          h("button.btn.sm.ghost", { onclick: () => RigEditor.open(() => this.mountPreview()), style: { marginLeft: "auto" }, title: "Change the 3D look, the floor and your PC's parts" }, icon("palette"), "Customise"),
+          h("button.btn.sm.ghost", { onclick: () => go("lighting") }, "Open →")),
+        h("div.home-preview-wrap", this.preview,
+          h("button.rig-edit-btn", { title: "Customise your 3D PC", "aria-label": "Customise your 3D PC", onclick: (e) => { e.stopPropagation(); RigEditor.open(() => this.mountPreview()); } }, icon("palette"), "Customise")), this.lightRow, this.effects, this.demoPick),
       h("section.home-dock-wrap", { "aria-label": "Favourites" }, this.dock))));
     Health.load();
     Health.subs.add(this.onHealth = () => this.drawIssue());
@@ -49,6 +52,7 @@ App.pages.home = {
     if (this.demoPick) this.drawDemoPick();
   },
   leave() {
+    if (typeof RigEditor !== "undefined") RigEditor.close();
     LightPreview.unmount();
     if (this.onHealth) Health.subs.delete(this.onHealth);
   },
@@ -139,7 +143,9 @@ App.pages.home = {
   // ------------------------------------------------------------------ lighting panel
   async mountPreview() {
     await LightPreview.mount(this.preview, { onClick: () => go("lighting") });
-    if (LightPreview.why && this.el.isConnected) this.preview.append(h("div.small.muted.home-preview-why", LightPreview.why));
+    if (LightPreview.why && this.el.isConnected) this.preview.append(h("div.small.muted.home-preview-why", LightPreview.why, " ",
+      LightPreview.mode === "2d" && !/didn't load|can't show/.test(LightPreview.why)
+        ? h("button.linkbtn", { onclick: (e) => { e.stopPropagation(); Rig3D.force(true); LightPreview.tooSlow = false; this.mountPreview(); } }, "Show 3D anyway") : null));
   },
   async loadLight() {
     let st = null;

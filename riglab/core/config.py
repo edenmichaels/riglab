@@ -8,7 +8,12 @@ import sys
 from pathlib import Path
 
 APP_NAME = "RigLab"
-APP_VERSION = "3.17.0"
+APP_VERSION = "3.17.1"
+
+# Which kind of RigLab this build is. "developer": Eden's own builds - everything is unlocked, no Free / Pro split,
+# nothing to buy. "public": the Free / Pro release for customers. Eden: every release stays "developer" until he
+# says otherwise (tests/test_edition.py stops a public build slipping out by accident).
+EDITION = "developer"
 
 
 def app_dir() -> Path:

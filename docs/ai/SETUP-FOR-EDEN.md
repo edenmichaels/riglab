@@ -74,6 +74,15 @@ chats per month (`FREE_CONVERSATIONS`, `PRO_CONVERSATIONS`, `LIFETIME_CONVERSATI
 (`MONTHLY_SPEND_CAP_USD`, starting at 50, with alert emails at 50/80/100%), the models (`MODEL_FAST`,
 `MODEL_DEEP`), and the prices used to count spending (`PRICE_*`, from docs.claude.com → Pricing).
 
+## Your own PCs: unlimited chats (developer access)
+Developer builds of RigLab have everything unlocked, but the server needs to know which PCs are yours before it
+gives them the developer chat allowance (1,000 a month instead of 5).
+1. In RigLab, click **Settings → Plan & licence**. Under **RigLab Assistant on this PC**, click **Copy**.
+2. On GitHub, go to **Settings → Secrets and variables → Actions → New repository secret**. Name it
+   `DEVELOPER_MACHINES` and paste the ID. For more than one PC, put all the IDs in the same secret, separated by
+   commas. To change it later, open the secret and click **Update**.
+3. Click **Actions → Set up server → Run workflow**.
+
 ## 6. Check it works
 1. Install the new RigLab build.
 2. Click **Ask RigLab** at the top, then click **I agree - start chatting**.

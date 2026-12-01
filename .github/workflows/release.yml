@@ -34,6 +34,11 @@ jobs:
             echo "::error::Tag $GITHUB_REF_NAME does not match APP_VERSION $v"; exit 1
           fi
 
+      - name: Developer builds only (Eden hasn't approved a Free / Pro release yet)
+        shell: bash
+        run: |
+          grep -qE '^EDITION = "developer"' riglab/core/config.py || { echo "::error::riglab/core/config.py EDITION isn't \"developer\". Eden hasn't approved a public Free / Pro release."; exit 1; }
+
       - name: Install build packages
         run: |
           python -m pip install --upgrade pip

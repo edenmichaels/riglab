@@ -148,7 +148,13 @@ def test_machine_id_is_deterministic_and_hides_inputs():
     assert lic.machine_id() == lic.machine_id()
 
 
-def test_store_roundtrip_and_clock_memory(tmp_path):
+@pytest.fixture
+def public_edition(monkeypatch):
+    from riglab.core import config
+    monkeypatch.setattr(config, "EDITION", "public")
+
+
+def test_store_roundtrip_and_clock_memory(tmp_path, public_edition):
     s = lic.LicenseStore(tmp_path / "license.json")
     assert s.entitlements(now=T0, this_machine=ME, public_keys=PUB).plan == "free"
     s.save_token(make())
@@ -158,7 +164,7 @@ def test_store_roundtrip_and_clock_memory(tmp_path):
     assert s.entitlements(now=T0 + 51 * DAY, this_machine=ME, public_keys=PUB).status == "free"
 
 
-def test_corrupt_store_file_is_free(tmp_path):
+def test_corrupt_store_file_is_free(tmp_path, public_edition):
     p = tmp_path / "license.json"
     p.write_text("{not json")
     assert lic.LicenseStore(p).entitlements(now=T0, this_machine=ME, public_keys=PUB).plan == "free"
@@ -177,3 +183,12 @@ def test_tiers_file_is_the_single_source_and_safety_is_free():
 def test_expired_licence_still_has_every_safety_feature():
     e = ev(make(), days=400)
     assert e.plan == "free" and all(e.has(k) for k in lic.SAFETY)
+
+
+def test_developer_edition_unlocks_everything(tmp_path, monkeypatch):
+    from riglab.core import config
+    monkeypatch.setattr(config, "EDITION", "developer")
+    e = lic.LicenseStore(tmp_path / "license.json").entitlements(public_keys=PUB)
+    assert e.plan == "developer" and e.status == "active" and e.limit("fan_curves") is None
+    assert all(e.has(f) for f in lic.PRO | lic.FREE | lic.ALWAYS_FREE)
+    assert e.to_dict()["locked"] == [] and e.to_dict()["pro"] is True

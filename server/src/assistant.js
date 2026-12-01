@@ -2,11 +2,12 @@
 // monthly allowance, adds RigLab's instructions, forwards to Claude with streaming, and counts the cost.
 // It never stores what people write: only counts, timings and error codes.
 //
-// Secrets (npx wrangler secret put NAME): ANTHROPIC_API_KEY (never in the app or this repo), ALERT_EMAIL (kept private)
+// Secrets (npx wrangler secret put NAME): ANTHROPIC_API_KEY (never in the app or this repo), ALERT_EMAIL (kept private),
+//   LICENSE_PUBLIC_KEY, DEVELOPER_MACHINES (Eden's PCs - see isDeveloper)
 // Settings (wrangler.toml [vars], change any time without an app update):
-//   MODEL_FAST, MODEL_DEEP, FREE_CONVERSATIONS, PRO_CONVERSATIONS, LIFETIME_CONVERSATIONS, MAX_CALLS_PER_CONVERSATION,
+//   MODEL_FAST, MODEL_DEEP, FREE_CONVERSATIONS, PRO_CONVERSATIONS, LIFETIME_CONVERSATIONS, DEVELOPER_CONVERSATIONS, MAX_CALLS_PER_CONVERSATION,
 //   RATE_PER_MINUTE_LICENCE, RATE_PER_MINUTE_IP, MONTHLY_SPEND_CAP_USD, PRICE_* (USD per million tokens),
-//   LICENSE_PUBLIC_KEY (the public half of the licence signing key - safe to publish), ASSISTANT_ENABLED
+//   ASSISTANT_ENABLED
 import { SYSTEM_PROMPT, PROMPT_VERSION, TOOL_NAMES } from "./assistant_data.js";
 import { unb64 } from "./lib.js";
 
@@ -21,6 +22,7 @@ export function limits(env) {
   const n = (k, d) => (Number.isFinite(Number(env[k])) && env[k] !== "" ? Number(env[k]) : d);
   return {
     free: n("FREE_CONVERSATIONS", 5), pro: n("PRO_CONVERSATIONS", 300), lifetime: n("LIFETIME_CONVERSATIONS", 150),
+    developer: n("DEVELOPER_CONVERSATIONS", 1000),
     calls: n("MAX_CALLS_PER_CONVERSATION", 60), perMinLicence: n("RATE_PER_MINUTE_LICENCE", 20), perMinIp: n("RATE_PER_MINUTE_IP", 60),
     spendCap: n("MONTHLY_SPEND_CAP_USD", 50), maxTokens: n("MAX_OUTPUT_TOKENS", 1200),
   };
@@ -34,7 +36,15 @@ export function planFor(lic) {
 
 export function allowance(plan, env) {
   const l = limits(env);
-  return plan === "lifetime" ? l.lifetime : plan === "pro" ? l.pro : l.free;
+  return plan === "developer" ? l.developer : plan === "lifetime" ? l.lifetime : plan === "pro" ? l.pro : l.free;
+}
+
+// Eden's own PCs (the secret DEVELOPER_MACHINES: machine IDs separated by commas, shown in a developer build under
+// Settings → Plan). They get the developer allowance; the monthly spend cap still applies to everyone.
+export function isDeveloper(machine, env) {
+  const m = String(machine || "").trim();
+  if (m.length < 16) return false;
+  return String(env.DEVELOPER_MACHINES || "").split(",").map(s => s.trim()).filter(s => s.length >= 16).includes(m);
 }
 
 // The step up to the stronger model: crash analysis, many symptoms, a long investigation, or "Dig deeper".
@@ -133,7 +143,7 @@ async function who(req, env, b) {
     if (lic && (lic.status === "refunded" || (lic.plan !== "lifetime" && lic.expires_at && lic.expires_at < now() - 86400))) lic = null;
   }
   const machine = String(b.machine_id || "").slice(0, 64);
-  const plan = planFor(lic);
+  const plan = isDeveloper(machine, env) ? "developer" : planFor(lic);
   return { plan, id: lic ? "lic:" + lic.id : "pc:" + machine, ok: !!(lic || machine.length >= 16) };
 }
 
