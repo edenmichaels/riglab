@@ -69,7 +69,8 @@ class Api:
                 "status": dict(self._hub.status), "demo": False, "ui": self._cfg.data.get("ui", {}),
                 "view": self._cfg.data.get("ui", {}).get("view", "simple"), "lights": explain.lights(self._cfg.data.get("alerts")),
                 "frameless": bool(getattr(self._app, "frameless", False)),
-                "sensor_driver": __import__("riglab.core.pawnio", fromlist=["x"]).installed()}
+                "sensor_driver": __import__("riglab.core.pawnio", fromlist=["x"]).installed(),
+                "windows_name": windows_first_name()}
 
     # ------------------------------------------------------------------ custom title bar buttons
     def win_minimize(self):
@@ -1571,6 +1572,46 @@ class Api:
         self._log("driver", "Removing the sensor driver (PawnIO)", undo=False)
         return dict(st)
 
+    # ------------------------------------------------------------------ Home: 3D model facts, fullscreen games
+    def rig_hardware(self):
+        """What the 3D lighting preview is built from (rigmodel.js turns it into a model)."""
+        if self._inventory_cache is None:
+            try:
+                self.inventory()
+            except Exception:  # noqa: BLE001
+                log.exception("inventory for rig model")
+        if not hasattr(self, "_laptop"):
+            self._laptop = is_laptop()
+        try:
+            lights = self.light_state().get("devices", [])
+        except Exception:  # noqa: BLE001
+            lights = []
+        return rig_hardware_from(self._inventory_cache, self._hub.latest.sensors.values(), lights, self._laptop)
+
+    def storage_free(self):
+        """Home's 'free storage' line: the Windows drive."""
+        import psutil
+        root = os.environ.get("SystemDrive", "C:") + "\\" if sys.platform == "win32" else "/"
+        try:
+            u = psutil.disk_usage(root)
+            return {"drive": root.rstrip("\\"), "free_gb": round(u.free / 1e9, 1), "total_gb": round(u.total / 1e9, 1),
+                    "pct_free": round(100 * u.free / u.total)}
+        except OSError:
+            return None
+
+    def game_fullscreen(self):
+        """True while a game (or anything else) fills the screen - Home's 3D preview stops drawing then."""
+        try:
+            from .core import winov
+            from .core.overlay import classify_fullscreen
+            fg = winov.foreground()
+            if not fg or fg[4] == os.getpid():
+                return False
+            _, r, mon, shell, _ = fg
+            return classify_fullscreen(winov.notification_state(), r, mon, shell) in ("exclusive", "borderless")
+        except Exception:  # noqa: BLE001
+            return False
+
     # ------------------------------------------------------------------ what this PC supports
     def capabilities(self):
         """Per tool: can it work on this PC? Tools that can't still open (to explain why) but are marked
@@ -1752,13 +1793,66 @@ OVERLAY_KEYS = ("enabled", "stats", "layout", "size", "opacity", "text_color", "
 
 
 APPEARANCE_KEYS = {"theme": "theme", "accent": "highlight colour", "text_scale": "text size", "reduce_motion": "animations",
-                   "pins": "tools pinned to Home", "style": "card style", "accent_follow": "colours follow lighting",
+                   "pins": "favourites", "rig_preview": "lighting preview", "display_name": "your name", "style": "card style", "accent_follow": "colours follow lighting",
                    "titlebar": "title bar"}
 SETTING_NAMES = {"alerts": "too-hot warnings", "logging": "logging", "openrgb": "lighting service", "liquidctl": "fan hubs",
                  "minimize_to_tray": "keep running", "poll_interval_ms": "sensor refresh", "start_minimized": "start hidden"}
 THEME_IDS = ("dark", "light", "system", "dracula", "nord", "catppuccin", "gruvbox", "solarized", "tokyo", "onedark", "contrast")
 ACCENTS = ("theme", "cyan", "violet", "emerald", "amber", "crimson", "ocean", "mono")
 TEXT_SCALES = (0.8, 1, 1.25, 1.5)
+
+
+def windows_first_name() -> str:
+    """The Windows account's display name ("Eden Michaels"), else the account name. Home shows the first word;
+    home_logic.js cleans it (never "null", e-mail addresses cut at @)."""
+    if sys.platform == "win32":
+        try:
+            import ctypes
+            size = ctypes.c_ulong(0)
+            sec = ctypes.WinDLL("secur32")
+            sec.GetUserNameExW(3, None, ctypes.byref(size))           # 3 = NameDisplay
+            if size.value:
+                buf = ctypes.create_unicode_buffer(size.value + 1)
+                if sec.GetUserNameExW(3, buf, ctypes.byref(size)) and buf.value.strip():
+                    return buf.value.strip()
+        except Exception:  # noqa: BLE001
+            pass
+    return (os.environ.get("USERNAME") or os.environ.get("USER") or "").strip()
+
+
+def rig_hardware_from(inventory: dict, sensors, lights: list, laptop: bool | None) -> dict:
+    """Facts for rigmodel.js (hardware in → 3D model out). Anything unknown is simply left out."""
+    sec = (inventory or {}).get("sections", {}) if isinstance(inventory, dict) else {}
+    first = lambda k: ((sec.get(k) or [{}])[0] or {})  # noqa: E731
+    sticks = first("Memory").get("Sticks")
+    fans = [{"name": f"{x.hardware} {x.name}", "rpm": x.value or 0} for x in sensors if getattr(x, "kind", "") == "Fan"]
+    pump = any("pump" in (x.name or "").lower() for x in sensors if getattr(x, "kind", "") in ("Fan", "Control"))
+    return {"laptop": laptop, "board": first("Motherboard").get("Model") or "",
+            "gpus": [g.get("Model") for g in sec.get("Graphics") or [] if g.get("Model")],
+            "ram_sticks": int(sticks) if str(sticks or "").isdigit() else None, "fans": fans, "pump": pump,
+            "lights": [{"name": d.get("name"), "type": d.get("type"),
+                        "zones": [{"name": z.get("name"), "leds": z.get("leds", 0)} for z in d.get("zones", [])]}
+                       for d in lights or []]}
+
+
+def is_laptop() -> bool | None:
+    """A battery, or Windows' own chassis type, says laptop."""
+    try:
+        import psutil
+        if psutil.sensors_battery() is not None:
+            return True
+    except Exception:  # noqa: BLE001
+        pass
+    if sys.platform != "win32":
+        return None
+    try:
+        out = subprocess.run(["powershell", "-NoProfile", "-Command",
+                              "(Get-CimInstance Win32_SystemEnclosure).ChassisTypes -join ','"],
+                             capture_output=True, text=True, timeout=10, creationflags=0x08000000).stdout
+        types = {int(x) for x in out.replace(" ", "").split(",") if x.strip().isdigit()}
+        return bool(types & {8, 9, 10, 11, 12, 14, 18, 21, 30, 31, 32})
+    except Exception:  # noqa: BLE001
+        return None
 
 
 def capabilities_for(sensors, windows: bool, status: dict, light_devices=None) -> dict:
@@ -1785,7 +1879,7 @@ def capabilities_for(sensors, windows: bool, status: dict, light_devices=None) -
 
 
 SUPPORT_EMAIL = "support@riglab.app"      # change to your real support address (docs/LAUNCH-GUIDE.md)
-MAX_PINS = 4
+MAX_PINS = 200          # 3.15: favourites are unlimited (this only stops a broken file growing forever)
 DEFAULT_PINS = ["netspeed", "storage", "fans", "overlay"]
 
 
@@ -1813,10 +1907,14 @@ def ui_values(values: dict) -> dict:
             out[k] = v
         elif k == "style" and v in ("solid", "glass"):
             out[k] = v
-        elif k in ("accent_follow", "titlebar", "welcome_done", "splash", "rig_preview", "sparklines", "check_updates",
+        elif k in ("accent_follow", "titlebar", "welcome_done", "splash", "sparklines", "check_updates",
                    "crash_reports") and isinstance(v, bool):
             out[k] = v
-        elif k == "pins" and isinstance(v, list):          # tools pinned to Home (up to 4, no repeats)
+        elif k == "rig_preview":                           # 3D / 2D / off (3.13 saved true/false)
+            out[k] = "off" if v in (False, "off") else "2d" if v == "2d" else "3d"
+        elif k == "display_name" and isinstance(v, str):    # the name in Home's greeting ("" = use Windows' name)
+            out[k] = " ".join(v.split())[:30]
+        elif k == "pins" and isinstance(v, list):          # favourites: unlimited, in the user's order, no repeats
             out[k] = list(dict.fromkeys(str(x)[:40] for x in v if isinstance(x, str) and x.strip()))[:MAX_PINS]
     return out
 

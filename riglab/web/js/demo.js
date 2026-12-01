@@ -125,7 +125,7 @@ class DemoApi {
     return v.toFixed(1) + " " + d.unit;
   }
   // ------------------------------------------------------------ api
-  async info() { const ui = this.uiCfg ||= this._uiLoad(); return { ui, view: ui.view || "simple", lights: window.EXPLAIN_DATA ? window.EXPLAIN_DATA.lights : {}, version: "3.14.0", admin: true, sensor_driver: true, platform: "win32", demo: true, status: this.status() }; }
+  async info() { const ui = this.uiCfg ||= this._uiLoad(); return { ui, view: ui.view || "simple", lights: window.EXPLAIN_DATA ? window.EXPLAIN_DATA.lights : {}, version: "3.15.0", admin: true, sensor_driver: true, windows_name: "Alex Preview", platform: "win32", demo: true, status: this.status() }; }
   status() { return { "LibreHardwareMonitor": "active", "liquidctl (fan hubs / AIOs)": "active", "NVIDIA NVML": "active", psutil: "active" }; }
   async snapshot() {
     this.sample(0);
@@ -764,13 +764,36 @@ class DemoApi {
   async pawnio_status() { return { installed: !!this._pawn, by_riglab: !!this._pawn, progress: this._pawnP || null }; }
   async pawnio_install() { this._pawnP = { busy: true, msg: "Installing the sensor driver (PawnIO)…", ok: null }; setTimeout(() => { this._pawn = true; this._pawnP = { busy: false, ok: true, msg: "Sensor driver installed. Restart RigLab to see every sensor." }; }, 2500); return this._pawnP; }
   async pawnio_remove() { this._pawnP = { busy: false, ok: true, msg: "Sensor driver removed." }; this._pawn = false; return this._pawnP; }
+  // ---- Home: a few made-up PCs so the 3D model can be seen changing (preview mode only)
+  get demoPcList() { return ["Like yours", "High-end + liquid cooler", "Budget + air cooler", "Laptop"]; }
+  async rig_hardware() {
+    const L = (name, type, zones) => ({ name, type, zones: zones.map(([n, leds]) => ({ name: n, leds })) });
+    const pcs = [
+      { board: "A520I AC", gpus: ["AMD Radeon RX 7900 GRE"], ram_sticks: 2, pump: false,
+        fans: [{ name: "Fan #1", rpm: 980 }, { name: "Fan #2", rpm: 960 }, { name: "CPU Fan", rpm: 1200 }],
+        lights: this.lightDevs().map(d => L(d.name, d.type, d.zones.map(z => [z.name, z.leds]))) },
+      { board: "ROG STRIX X870E-E GAMING WIFI", gpus: ["NVIDIA GeForce RTX 4090"], ram_sticks: 4, pump: true,
+        fans: [1, 2, 3, 4, 5, 6].map(i => ({ name: "Fan #" + i, rpm: 900 })).concat([{ name: "Pump", rpm: 2400 }]),
+        lights: [L("Corsair iCUE H150i ELITE", "Cooler", [["Pump", 16]]), L("Corsair Lighting Node Pro", "Ledstrip", [["Channel 1", 96], ["Channel 2", 40]]),
+          L("ASUS ROG STRIX RTX 4090", "Gpu", [["Logo", 12]]), L("G.Skill Trident Z5 RGB", "Dram", [["Stick", 8]]),
+          L("ASUS ROG STRIX X870E-E", "Motherboard", [["Aura", 4], ["ARGB Header", 30]]), L("Gaming keyboard", "Keyboard", [["Keys", 104]]),
+          L("Gaming speakers", "Speaker", [["Left", 1], ["Right", 1]]), L("Gaming mouse", "Mouse", [["Logo", 1]])] },
+      { board: "PRIME B450M-A II", gpus: ["NVIDIA GeForce GTX 1650"], ram_sticks: 2, pump: false,
+        fans: [{ name: "Fan #1", rpm: 800 }, { name: "CPU Fan", rpm: 1100 }],
+        lights: [L("ASUS PRIME B450M-A", "Motherboard", [["Aura", 1]])] },
+      { laptop: true, gpus: ["NVIDIA GeForce RTX 4060 Laptop GPU", "Intel(R) UHD Graphics"], ram_sticks: 2,
+        lights: [L("Laptop keyboard", "Keyboard", [["Keys", 4]])] }];
+    return pcs[this.demoPc || 0];
+  }
+  async storage_free() { return { drive: "C:", free_gb: 684.2, total_gb: 1863.0, pct_free: 37 }; }
+  async game_fullscreen() { return !!this.demoGame; }
   async capabilities() { return { gputune: { ok: true, why: "" }, fans: { ok: true, why: "" }, overlay: { ok: true, why: "" } }; }
   async update_check() { return { available: true, version: "3.14.0", notes: "Quieter fan curves and a faster health check. (Preview - nothing is downloaded.)", msg: "RigLab 3.14.0 is ready to download." }; }
   async update_later() { return { ok: true, msg: "OK - RigLab will remind you in a week. You can update any time in Settings → About." }; }
   async update_download() { this._upd = Date.now(); return this.update_status(); }
   async update_status() { const k = this._upd ? Math.min(1, (Date.now() - this._upd) / 3000) : 0; return { busy: !!this._upd && k < 1, progress: k, msg: k < 1 ? "Downloading…" : "Ready to install. RigLab will close, update, and open again.", ready: k >= 1, version: "3.14.0", notes: "" }; }
   async update_install() { return { ok: false, msg: "Preview mode - nothing to install." }; }
-  async diagnostics_copy() { return { ok: true, text: "RigLab 3.14.0 (preview)\nWindows: Windows-11-10.0.26100\nAdmin: True\nCPU: AMD Ryzen 7 7800X3D\nGPU: NVIDIA GeForce RTX 4070 SUPER" }; }
+  async diagnostics_copy() { return { ok: true, text: "RigLab 3.15.0 (preview)\nWindows: Windows-11-10.0.26100\nAdmin: True\nCPU: AMD Ryzen 7 7800X3D\nGPU: NVIDIA GeForce RTX 4070 SUPER" }; }
   async feedback_send(text) { return (text || "").trim().length < 3 ? { ok: false, error: "Type a few words first." } : { ok: true, msg: "Thanks! (Preview - nothing was sent.)" }; }
   async privacy_list() {
     return [["Internet speed test", "When you click Start on Speed Test", "Test data only", "speed.cloudflare.com"],

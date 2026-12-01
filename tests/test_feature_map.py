@@ -101,8 +101,8 @@ def test_renames_removed_card_tweaks_order_themes_tab():
 def test_home_is_calm_and_presets_cover_gaming():
     from riglab.core import presets
     home = ALL["pages_home.js"]
-    assert 'MAIN_PRESETS = ["gaming", "balanced", "quiet", "power_saver"]' in home and "More presets" in home
-    assert "Favourites" in home and "RigPreview" in home and "Lighting" in home and "healthDial" in home
+    assert 'MAIN_PRESETS = ["gaming", "balanced", "quiet", "power_saver"]' in home and "Every preset" in home
+    assert "Favourites" in home and "LightPreview" in home and "Lighting" in home and "healthDial" in home
     assert "start-here" not in home and "HOME_TOOLS" not in home
     assert presets.ORDER[0] == "gaming"
 
@@ -159,11 +159,15 @@ def block_pins():
     return json.loads(m.group(1))
 
 
-def test_pins_are_cleaned_capped_and_saved(tmp_path):
-    from riglab.api import DEFAULT_PINS, MAX_PINS, ui_values
+def test_pins_are_cleaned_unlimited_and_saved_in_order(tmp_path):
+    from riglab.api import DEFAULT_PINS, ui_values
     from riglab.core.config import Config
-    assert ui_values({"pins": ["fans", "fans", "netspeed", 3, "", "overlay", "storage", "tweaks"]})["pins"] == ["fans", "netspeed", "overlay", "storage"]
-    assert MAX_PINS == 4 and len(DEFAULT_PINS) == 4
+    # 3.15: favourites are unlimited and keep the user's order (no repeats, only real names)
+    assert ui_values({"pins": ["fans", "fans", "netspeed", 3, "", "overlay", "storage", "tweaks"]})["pins"] == \
+        ["fans", "netspeed", "overlay", "storage", "tweaks"]
+    many = [f["id"] for f in F if f.get("tile")]
+    assert ui_values({"pins": many})["pins"] == many and len(many) > 4
+    assert len(DEFAULT_PINS) == 4
     assert set(DEFAULT_PINS) <= {f["id"] for f in F if f.get("tile")}
     assert block_pins() == DEFAULT_PINS                                        # the screen's defaults match Python's
     f = tmp_path / "settings.json"

@@ -104,6 +104,14 @@ const RigPreview = {
       s("mouse", svgEl("rect", { x: 206, y: 180, width: 16, height: 24, rx: 8, class: "rig-led" })));
     return svg;
   },
+  /* 3.15: the 2D picture inside Home's lighting panel (the 3D model's fallback) */
+  build2d() { return this.build(); },
+  attach(svg) {
+    this.svg = svg;
+    this.el = svg.closest(".rig2d-stage") || svg;
+    this.cap = null;
+    this.start();
+  },
   render(extra) {
     const svg = this.build();
     this.el = h("div.card.rig-card", { role: "button", tabIndex: 0, title: "Open Lighting", "aria-label": "Live lighting preview - open Lighting",
@@ -200,7 +208,8 @@ const AccentFollow = {
   },
   async tick() {
     if (document.hidden || !this.on()) return;
-    let target = RigPreview.colours && RigPreview.colours.length ? RigPreview.colours : null;
+    const lp = typeof LightPreview !== "undefined" ? LightPreview.colours() : RigPreview.colours;
+    let target = lp && lp.length ? lp : null;
     if (!target) {
       try { const L = await App.api.light_state(); if (L && L.state && L.state.color && (L.devices || []).length) target = hexToRgb(L.state.color); } catch { /* none */ }
     }

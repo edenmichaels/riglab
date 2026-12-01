@@ -114,25 +114,28 @@ App.pages.storage = {
 };
 
 // =================================================================== Tools: a grid of big tiles, like a phone's home screen
-/* Pins: the star on a tile adds it to Home (up to 4, saved as ui.pins; logged in Change history, so Undo works). */
+/* Favourites ("pins"): the star on a Tools tile, and the dock along the bottom of Home - one list, in the
+   user's order, unlimited (3.15). Saved as ui.pins and logged in Change history, so Undo works. */
 const Pins = {
   get() { const p = (App.info.ui || {}).pins; return Array.isArray(p) ? p : [...(window.DEFAULT_PINS || [])]; },
   has(id) { return Pins.get().includes(id); },
-  async toggle(id) {
-    let p = Pins.get();
-    if (p.includes(id)) p = p.filter(x => x !== id);
-    else if (p.length >= (window.MAX_PINS || 4)) { toast(`Home shows up to ${window.MAX_PINS || 4} tools. Unpin one first (tap its star).`, true); return false; }
-    else p = [...p, id];
+  async save(p) {
+    const known = (window.FEATURES || []).filter(f => f.tile).map(f => f.id);
+    p = HomeLogic.Fav.clean(p, known.length ? known : null);
     (App.info.ui ||= {}).pins = p;
     try { await App.api.ui_set({ pins: p }); } catch { /* preview */ }
     return true;
   },
+  add(id) { return Pins.save(HomeLogic.Fav.add(Pins.get(), id)); },
+  remove(id) { return Pins.save(HomeLogic.Fav.remove(Pins.get(), id)); },
+  move(from, to) { return Pins.save(HomeLogic.Fav.move(Pins.get(), from, to)); },
+  async toggle(id) { return Pins.has(id) ? Pins.remove(id) : Pins.add(id); },
 };
 
 function toolTile(f, { onPin } = {}) {
   const S = isSimple(), adv = S && f.simple.link, t = f.tile;
   const pinned = Pins.has(f.id), cap = (App.caps || {})[f.id];
-  const star = h("button.tile-star" + (pinned ? ".on" : ""), { title: pinned ? "Remove from Home" : "Add to Home", "aria-pressed": pinned,
+  const star = h("button.tile-star" + (pinned ? ".on" : ""), { title: pinned ? "Remove from favourites" : "Add to favourites", "aria-pressed": pinned,
     "aria-label": (pinned ? "Unpin " : "Pin ") + t.short + (pinned ? " from Home" : " to Home"),
     onclick: async (e) => { e.stopPropagation(); if (await Pins.toggle(f.id)) { if (onPin) onPin(); else star.replaceWith(toolTile(f).querySelector(".tile-star")); } } }, icon("star"));
   return h("div.tile" + (adv ? ".tile-adv" : ""), { role: "button", tabIndex: 0, "data-tool": f.id, title: adv ? "An advanced feature - opens in Advanced view" : t.desc,
@@ -150,7 +153,7 @@ App.pages.tools = {
     this.el = el;
     const F = (window.FEATURES || []).filter(f => f.tile), G = window.TOOL_GROUPS || [];
     el.append(plainHead("Tools", "Everything RigLab can do, in groups. Tap a tool to open it. Tap the star to make it a favourite (it shows on Home too).",
-      "Tools", "Grouped tools. Star = favourite (shown on Home, up to 4). Search looks in every group."));
+      "Tools", "Grouped tools. Star = favourite (the dock on Home). Search looks in every group."));
     const ui = () => (App.info.ui ||= {});
     let group = G.some(g => g.id === ui().tools_group) ? ui().tools_group : "all", q = "";
     const search = h("input.inp.tools-search", { type: "search", placeholder: "Search tools…", "aria-label": "Search tools",
@@ -227,9 +230,11 @@ App.pages.themes = {
             if (v) { const st = await Plan.load(); if (st && st.locked && st.locked.includes("accent_lighting")) { showUpgrade("accent_lighting"); draw(); return; } }
             ui().accent_follow = v; await App.api.ui_set({ accent_follow: v }); AccentFollow.start();
           }),
-          prefRow("Live rig picture on Home", "A drawing of your PC that glows with your current lighting.", ui().rig_preview !== false, async (v) => {
-            ui().rig_preview = v; await App.api.ui_set({ rig_preview: v });
-          }),
+          h("div.opt", h("div", h("div.t", "Lighting preview on Home"),
+              h("div.d", "3D: a model of your PC glowing with your lighting (turns into 2D by itself if your PC can't show 3D, or with Reduce animations). 2D: a flat drawing. Off: no picture.")),
+            h("div.seg", ["3d", "2d", "off"].map(v => h("button" + (HomeLogic.migratePreview(ui().rig_preview) === v ? ".on" : ""),
+              { "aria-pressed": HomeLogic.migratePreview(ui().rig_preview) === v, onclick: async () => { ui().rig_preview = v; await App.api.ui_set({ rig_preview: v }); draw(); } },
+              { "3d": "3D", "2d": "2D", off: "Off" }[v])))),
           prefRow("Logo when RigLab opens", "A short animated logo while RigLab starts. Click to skip it.", (() => { try { return localStorage.getItem("riglab.splash") !== "off"; } catch { return true; } })(), (v) => {
             try { localStorage.setItem("riglab.splash", v ? "on" : "off"); } catch { /* preview */ }
           }),

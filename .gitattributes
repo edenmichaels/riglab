@@ -2,3 +2,7 @@
 *.bat text eol=crlf
 *.iss text eol=crlf
 *.ico binary
+
+# vendored files must stay byte-for-byte as published (their SHA-256 is checked)
+tools/vendor/** -text
+riglab/web/js/vendor/** -text

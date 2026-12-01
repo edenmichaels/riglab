@@ -21,6 +21,7 @@ window.CREDITS = [
   { name: "PawnIO (sensor driver)", licence: "GPL-2.0 (driver) / LGPL-2.1 (modules); installer terms not stated", how: "download", url: "https://pawnio.eu",
     note: "installed by its own official signed installer while RigLab installs, if you tick it" },
   { name: "PresentMon", licence: "MIT", how: "download", url: "https://github.com/GameTechDev/PresentMon" },
+  { name: "three.js 0.181.2", licence: "MIT", how: "bundled", url: "https://threejs.org", note: "draws the 3D lighting preview on Home; every model is RigLab's own, built in code" },
   { name: "Lucide icons", licence: "ISC", how: "bundled", url: "https://lucide.dev" },
   { name: "Inter font", licence: "SIL Open Font Licence 1.1", how: "bundled", url: "https://rsms.me/inter/" },
   { name: "Theme palettes (Dracula, Nord, Catppuccin, Gruvbox, Solarized, Tokyo Night, One Dark)", licence: "MIT", how: "bundled", url: "" },

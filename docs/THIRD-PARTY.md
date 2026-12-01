@@ -18,6 +18,7 @@ the app under **Settings → General → About → Credits and licences** (`rigl
 | hidapi (cython-hidapi) | GPL-3.0 **or** BSD-3-Clause **or** HIDAPI licence | bundled | Yes | We use it under BSD-3-Clause |
 | cryptography | Apache-2.0 OR BSD-3-Clause | bundled | Yes | Credit |
 | LibreHardwareMonitor | MPL-2.0 | bundled (unchanged DLLs) | Yes | Credit + link to source. If we ever change its files, publish those changed files. |
+| three.js 0.181.2 | MIT | bundled (`riglab/web/js/vendor/three.js`, loaded only when the 3D preview is shown) | Yes | Credit + MIT text in `tools/vendor/three/LICENSE`. The official npm build, unchanged; `tools/make_three_js.py` only rewrites its import/export lines so it loads from local files. All 3D models are RigLab's own, built in code |
 | Lucide icons | ISC | bundled | Yes | Licence in `riglab/web/licences-lucide.txt` |
 | Inter font | SIL Open Font Licence 1.1 | bundled | Yes | Licence in `riglab/web/fonts/Inter-LICENSE.txt` |
 | Theme palettes (Dracula, Nord, Catppuccin, Gruvbox, Solarized, Tokyo Night, One Dark) | MIT | bundled (colour values) | Yes | Credit |

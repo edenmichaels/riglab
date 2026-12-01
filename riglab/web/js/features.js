@@ -30,6 +30,8 @@ window.TOOL_GROUPS = [
   {"id": "sysinfo", "name": "System Info", "icon": "chip", "desc": "What's inside your PC and every sensor."}
 ];
 window.FEATURES = [
+  {"id": "myname", "name": "Your name (Home greeting)", "keywords": "name greeting hello good morning account", "simple": {"page": "settings", "focus": "name"}, "advanced": {"page": "settings", "focus": "name"}},
+  {"id": "preview3d", "name": "Lighting preview on Home (3D, 2D or off)", "keywords": "3d model rig preview pc picture lighting home off 2d", "simple": {"page": "themes"}, "advanced": {"page": "themes"}},
   {"id": "plan", "name": "Plan & licence (Free, Pro, Lifetime)", "keywords": "licence license key activate trial restore pro lifetime buy upgrade subscription billing devices", "simple": {"page": "plan"}, "advanced": {"page": "plan"}},
   {"id": "home", "name": "Home", "keywords": "start main dial presets pinned", "simple": {"page": "home"}, "advanced": {"page": "home"}},
   {"id": "presets", "name": "Presets (Gaming, Balanced, Quiet...)", "keywords": "gaming quiet power saver streaming work balanced mode", "simple": {"page": "home", "focus": "presets"}, "advanced": {"page": "home", "focus": "presets"}},
@@ -105,4 +107,3 @@ window.searchFeatures = function (q, features, simple) {
   return out.sort((a, b) => b.score - a.score || a.f.name.length - b.f.name.length).slice(0, 8);
 };
 window.DEFAULT_PINS = ["netspeed", "storage", "fans", "overlay"];
-window.MAX_PINS = 4;

@@ -3,6 +3,16 @@
 Version numbers: MAJOR.MINOR.PATCH. MINOR for new features (like 3.13), PATCH for fixes only (3.13.1).
 The full plain-English notes for each version are in README.txt ("NEW IN ...") and are what the update screen shows.
 
+## 3.15.0 - new Home and a 3D lighting preview
+- Home: welcome / lighting / favourites-dock grid, fewer borders, container-query layout (stacks when narrow)
+- Greeting with the Windows first name (GetUserNameEx display name), Settings override, never null/blank
+- Glance facts: top health issue with Fix/View, temperature, load, free space, last check, mode chips, month line
+- Favourites: unlimited, drag-reorder, right-click/× remove, + add, sideways scroll with arrows/fades, synced with Tools
+- 3D preview: three.js 0.181.2 (MIT, official build, loaded on demand); rigmodel.js (hardware -> model, tested);
+  procedural tower/laptop/peripherals; live effect via effectFrame; orbit/zoom/ease-back; 30 fps cap; stops when
+  minimised, off-screen, off Home or during fullscreen games; 2D fallback (no WebGL, software GPU, slow, Reduce
+  animations); Settings: 3D / 2D / Off; demo PCs in preview mode
+
 ## 3.14.0 - everything in one installer
 - OpenRGB 1.1 (official, unmodified) bundled in its own folder; run hidden as a 127.0.0.1-only server on port 6743
   with its own settings; firewall rule blocks other computers; job object ends it with RigLab; restarts after a
