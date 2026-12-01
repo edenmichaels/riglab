@@ -79,12 +79,23 @@ def main():
         fail("Cloudflare didn't accept the token, or it can't see your account. Make the token again with the permissions "
              "in docs/ai/SETUP-FOR-EDEN.md (Account Settings: Read, Workers Scripts: Edit, D1: Edit).")
     want = os.environ.get("CLOUDFLARE_ACCOUNT_ID")
-    acc = next((a for a in accs["result"] if a["id"] == want), accs["result"][0])
+    tv = cf("GET", "/user/tokens/verify", token)
+    print("Token check:", (tv.get("result") or {}).get("status") or tv.get("errors"))
+    print(f"The token can see {len(accs['result'])} account(s)")
+    # use the account the token can actually make databases in (an invited / shared account can show up too)
+    order = sorted(accs["result"], key=lambda a: a["id"] != want)
+    acc, dbs = order[0], None
+    for a in order:
+        r = cf("GET", f"/accounts/{a['id']}/d1/database?name={db_name}", token)
+        print(f"  account ending ...{a['id'][-4:]}: databases {'OK' if r.get('success') else r.get('errors')}")
+        if r.get("success"):
+            acc, dbs = a, r
+            break
     acc_id = acc["id"]
     out("account_id", acc_id)
 
     # 2. the database
-    dbs = cf("GET", f"/accounts/{acc_id}/d1/database?name={db_name}", token)
+    dbs = dbs or {"success": False, "errors": r.get("errors")}
     if not dbs.get("success"):
         fail(f"Couldn't look at your databases (Cloudflare said: {dbs.get('errors')}). The token needs the "
              "D1: Edit permission - edit the token in Cloudflare (My Profile → API Tokens → ... → Edit), add it, save.")
