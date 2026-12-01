@@ -2,11 +2,12 @@
 name = "riglab-licences"
 main = "src/index.js"
 compatibility_date = "2026-11-01"
+account_id = "6156e07f649e149594b00a6fc919ccb7"
 
 [[d1_databases]]
 binding = "DB"
 database_name = "riglab-licences"
-database_id = "PASTE-THE-ID-FROM-wrangler-d1-create"
+database_id = "7399729e-9c69-42e3-93c7-34d9e677ff18"
 
 [vars]
 # Stripe Price IDs (Stripe Dashboard → Product catalogue → your price → copy "price_..."). Test-mode ones first.

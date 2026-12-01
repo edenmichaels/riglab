@@ -39,7 +39,7 @@ CLOCK_SLACK = DAY            # how far the PC clock may go backwards before we s
 
 # Public keys of the licence server (base64, 32 bytes each). More than one so a key can be rotated.
 # Empty until the server keypair is generated (tools/gen_license_keypair.py) - with no key, everyone is Free.
-PUBLIC_KEYS: list[str] = []
+PUBLIC_KEYS: list[str] = ["fueIVy+4A4oNiC5u/qdMeNckC1dSk64nlZM71Ybh7Xk="]
 
 PLAN_FREE, PLAN_TRIAL, PLAN_SUB, PLAN_LIFETIME = "free", "trial", "subscription", "lifetime"
 

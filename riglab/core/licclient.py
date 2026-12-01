@@ -15,7 +15,7 @@ import urllib.request
 from . import license as lic
 
 # Set when the server is deployed (docs/LAUNCH-GUIDE.md step 5). Empty = online licence features say "not set up".
-SERVER = ""
+SERVER = "https://riglab-licences.riglab-da38ac.workers.dev"
 RECHECK_DAYS = 7
 TIMEOUT = 15
 
