@@ -218,8 +218,71 @@
     return out;
   }
 
+  /* ---------------- 3.17.2: the 3D PC shows what's really happening ----------------
+     Fans turn at their real speed and the lights show the colours RigLab is sending right now. */
+
+  /* fan sensors (App.snap.sensors: {type, kind: "Fan", name, value: RPM}) -> RPM for each group of fans in the
+     picture: cooler (CPU fan), fans (case fans), gpu (graphics card). null = no reading for that group. */
+  function fanSpeeds(sensors) {
+    const fans = (sensors || []).filter(s => s && s.kind === "Fan" && typeof s.value === "number" && s.value >= 0 && s.value < 20000);
+    const isGpu = s => /gpu/i.test(s.type || "") || /gpu/i.test(s.name || "");
+    const isPump = s => /pump|aio/i.test(s.name || "");
+    const isCpu = s => !isGpu(s) && !isPump(s) && /cpu/i.test(s.name || "");
+    const avg = list => list.length ? Math.round(list.reduce((a, s) => a + s.value, 0) / list.length) : null;
+    const gpu = avg(fans.filter(isGpu));
+    const cpu = avg(fans.filter(isCpu));
+    // case fans: everything else that's actually turning (an empty header reads 0 and would drag the average down)
+    const caseList = fans.filter(s => !isGpu(s) && !isPump(s) && !isCpu(s));
+    const turning = caseList.filter(s => s.value > 0);
+    const cases = turning.length ? avg(turning) : caseList.length ? 0 : null;
+    return { cooler: cpu, fans: cases ?? cpu, gpu };
+  }
+  /* RPM -> radians a second on screen. Slowed down a lot (a real 1,500 RPM fan would just blur), but faster
+     fans clearly turn faster, a stopped fan (0 RPM, e.g. a graphics card resting) stands still, and no reading
+     gives a gentle turn. */
+  function spinRate(rpm) {
+    if (rpm == null || !isFinite(rpm)) return 6;
+    if (rpm <= 0) return 0;
+    return 2 + 14 * Math.min(1, rpm / 3000);
+  }
+  /* stretch or squeeze a list of colours to n (each LED of the picture takes the matching real LED) */
+  function spread(cols, n) {
+    if (!cols || !cols.length || n <= 0) return [];
+    const out = [];
+    for (let i = 0; i < n; i++) out.push(cols[Math.min(cols.length - 1, Math.floor((i + .5) * cols.length / n))]);
+    return out;
+  }
+  /* the real colours (api.light_live(): [{name, zones: [{name, cols}]}]) -> {part: [[r,g,b], ...]} using the same
+     device -> part matching as build(). A fan hub with more than one channel: the last channel is the strip. */
+  function liveParts(model, devices) {
+    const out = {}, parts = (model && model.parts) || {};
+    const byName = {};
+    for (const d of devices || []) (byName[d.name] ||= []).push(d);
+    for (const [part, names] of Object.entries(parts)) {
+      for (const name of names) {
+        for (const d of byName[name] || []) {
+          const zones = (d.zones || []).filter(z => z.cols && z.cols.length);
+          if (!zones.length) continue;
+          const shared = (parts.fans || []).includes(name) && (parts.strip || []).includes(name) && zones.length > 1;
+          const use = !shared ? zones : part === "strip" ? zones.slice(-1) : part === "fans" ? zones.slice(0, -1) : zones;
+          for (const z of use) (out[part] ||= []).push(...z.cols);
+        }
+      }
+    }
+    return out;
+  }
+  /* the words under the picture: "CPU fan 1,150 rpm · Case fans 860 rpm · Graphics card fans resting" */
+  function fanWords(sp, model) {
+    const n = v => Math.round(v).toLocaleString("en-AU") + " rpm";
+    const out = [];
+    if (sp.cooler != null && (!model || model.cooler.type !== "aio")) out.push(["CPU fan", sp.cooler ? n(sp.cooler) : "stopped"]);
+    if (sp.fans != null) out.push([model && model.cooler.type === "aio" ? "Radiator / case fans" : "Case fans", sp.fans ? n(sp.fans) : "stopped"]);
+    if (sp.gpu != null && (!model || model.gpu)) out.push(["Graphics card fans", sp.gpu ? n(sp.gpu) : "resting (0 rpm)"]);
+    return out;
+  }
+
   const api = { build, gpuTier, boardSize, partFor, LIT_PARTS, LOOKS, FLOORS, BUILD_OPTIONS, lookId, floorId, cleanBuild,
-    detectedBuild, customise, extras };
+    detectedBuild, customise, extras, fanSpeeds, spinRate, spread, liveParts, fanWords };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else Object.assign(root, { RigModel: api });
 })(typeof window !== "undefined" ? window : globalThis);

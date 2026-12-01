@@ -83,6 +83,7 @@ def diagnostic_text(info: dict) -> str:
     for k in ("cpu", "gpu", "board", "ram"):
         if info.get(k):
             lines.append(f"{k.upper()}: {info[k]}")
+    lines += [str(x) for x in (info.get("extra") or [])]
     crashes = sorted(folder().glob("crash-*.json"))[-3:]
     if crashes:
         lines += ["", "Recent RigLab errors:"]

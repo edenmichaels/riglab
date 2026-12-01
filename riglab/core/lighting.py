@@ -294,6 +294,24 @@ def _reorder(c, order: str):
     return tuple(out)
 
 
+def split_zones(cols: list, zones: list, per_device: int = 48) -> list[dict]:
+    """[(r,g,b), ...] for a whole device + [(zone name, LED count)] -> [{name, cols}], each zone thinned so the whole
+    device sends at most about per_device colours (the 3D picture doesn't need more)."""
+    out, i = [], 0
+    total = max(1, len(cols))
+    for name, n in zones:
+        part = cols[i:i + n]
+        i += n
+        if not part:
+            continue
+        keep = max(1, round(per_device * len(part) / total))
+        if len(part) > keep:
+            step = len(part) / keep
+            part = [part[int(j * step)] for j in range(keep)]
+        out.append({"name": name, "cols": [list(c) for c in part]})
+    return out
+
+
 class LightingEngine:
     def __init__(self, cfg, hub=None):
         self.cfg = cfg
@@ -309,6 +327,7 @@ class LightingEngine:
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
         self._last: dict = {}
+        self._live: dict = {}         # key -> (colours actually sent, after brightness, time) for the 3D picture
         self._fx = None
         self.paused = False
         self.native: list = []
@@ -487,6 +506,20 @@ class LightingEngine:
                             "native": bool(getattr(d, "native", False))})
         return out
 
+    def live_colours(self, per_device: int = 48, max_age: float = 3.0) -> list[dict]:
+        """What each device is showing right now (the colours RigLab last sent, after brightness), for the 3D
+        picture on Home. Long devices are thinned to per_device LEDs. Old entries (device gone, lighting off) are
+        left out."""
+        now = time.time()
+        out = []
+        with self.lock:
+            for d, k in zip(self.devices, self.keys):
+                got = self._live.get(k)
+                if not got or now - got[1] > max_age:
+                    continue
+                out.append({"key": k, "name": d.name, "leds": len(got[0]), "zones": split_zones(got[0], got[2], per_device)})
+        return out
+
     def fixtures(self) -> list[dict]:
         if self._fx is not None:
             return self._fx
@@ -649,7 +682,9 @@ class LightingEngine:
                         if not cols:
                             continue
                         b = float(ds["brightness"])
-                        cols = [_reorder(tuple(int(v * b) for v in c), ds["order"]) for c in cols]
+                        shown = [tuple(int(v * b) for v in c) for c in cols]
+                        self._live[k] = (shown, time.time(), [(z.name, len(z.leds)) for z in d.zones])
+                        cols = [_reorder(c, ds["order"]) for c in shown]
                         total += len(cols)
                         last = self._last.get(k)
                         now = time.time()

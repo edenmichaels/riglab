@@ -90,6 +90,7 @@ Update age, change history, benchmark history, Game Doctor results.
 | `install_windbg` | ui-only |  | yes | riglab/api.py | Installs Microsoft's crash reader (download from Microsoft) - asked on the Crash page |
 | `startup_notes` | internal |  | no | riglab/api.py | Start-up notices |
 | `light_state` | read | `get_lighting_devices` | no | riglab/api.py | See your RGB devices |
+| `light_live` | internal |  | no | riglab/api.py | The colours each lighting device shows right now (for the 3D PC on Home) |
 | `light_reset` | internal |  | no | riglab/api.py | Lighting page opened |
 | `light_connect` | action | `rescan_lighting` | yes | riglab/api.py | Restart lighting service |
 | `light_pause` | ui-only |  | no | riglab/api.py | Hand RGB to another program |
