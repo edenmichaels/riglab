@@ -1,0 +1,210 @@
+# RigLab's offline Health Check rules (3.17). Free, no internet, no AI.
+#
+# Each rule looks at the PC's facts (riglab/assistant/facts.py) and, when its condition is true, adds a card to
+# the Health Check report. The same findings are given to RigLab Assistant at the start of every chat.
+#
+#   id:             unique name
+#   when:           the condition. Facts are written like live.cpu_temp, hw.ram.xmp_off, crash.blue_screens,
+#                   d.fans_at_zero (d. = numbers worked out for the rules, see engine.py). A missing reading makes
+#                   the whole condition false - a rule never fires on a guess.
+#   severity:       info | warning | urgent
+#   title_simple:   the card title (10-12 year old reading level)
+#   explain_simple: one or two short sentences. {name} is replaced by a fact, e.g. {live.cpu_temp}
+#   details_advanced: shown in Advanced view / behind "Show details"
+#   suggested_tool: optional RigLab tool for the Fix it button (goes through the normal action card)
+#   args:           arguments for that tool
+#   page:           optional RigLab page to open instead
+#
+# Thresholds follow RigLab's own temperature limits where it has them (Settings → Alerts).
+
+- id: cpu_very_hot_under_load
+  when: "live.cpu_temp >= 90 and live.cpu_load >= 50 or hist.cpu_temp.max >= 95"
+  severity: urgent
+  title_simple: Your processor is getting very hot
+  explain_simple: "It reached {d.cpu_peak}°C. Under about 85°C is healthy while gaming. Dust, a quiet fan setting or old cooling paste are the usual causes."
+  details_advanced: "CPU package temperature at or above 90°C under load (or 95°C peak in the last 30 minutes). Most desktop CPUs start thermal throttling at 95-100°C (Tjmax). Check cooler mounting pressure, thermal paste age, fan curve and case airflow."
+  suggested_tool: apply_fan_preset
+  args: {preset: Performance}
+
+- id: cpu_hot_at_idle
+  when: "live.cpu_temp >= 70 and live.cpu_load < 15"
+  severity: warning
+  title_simple: Your processor is warm while doing nothing
+  explain_simple: "It's {live.cpu_temp}°C while your PC is resting. It's usually under 55°C. The cooler may be dusty or not sitting properly."
+  details_advanced: "Idle CPU temperature at or above 70°C with under 15% load. Typical idle is 35-55°C. Possible causes: poor cooler contact, dried paste, AIO pump failure, very warm room, or a background task boosting clocks."
+  page: cooling
+
+- id: gpu_very_hot_under_load
+  when: "live.gpu_temp >= 85 and live.gpu_load >= 50 or hist.gpu_temp.max >= 88"
+  severity: urgent
+  title_simple: Your graphics card is getting very hot
+  explain_simple: "It reached {d.gpu_peak}°C. Under about 80°C is healthy while gaming. Dust in the card's fans or poor case airflow are the usual causes."
+  details_advanced: "GPU core temperature at or above 85°C under load. Hotspot may be 15-20°C higher. Clean the heatsink, improve case intake/exhaust, or lower the power limit by 10-20% (little performance loss)."
+  suggested_tool: apply_fan_preset
+  args: {preset: Performance}
+
+- id: gpu_hot_at_idle
+  when: "live.gpu_temp >= 65 and live.gpu_load < 10"
+  severity: warning
+  title_simple: Your graphics card is warm while doing nothing
+  explain_simple: "It's {live.gpu_temp}°C while resting. It's usually under 50°C. Its fans may be stuck or very dusty."
+  details_advanced: "Idle GPU temperature at or above 65°C under 10% load. Zero-RPM fan modes allow ~50-60°C at idle; above that, check fans and dust, and look for a background app using the GPU."
+
+- id: fan_stopped
+  when: "d.fans_at_zero >= 1 and live.cpu_temp >= 65"
+  severity: urgent
+  title_simple: A fan has stopped while your PC is warm
+  explain_simple: "{d.fans_at_zero} fan shows 0 RPM (not spinning) and your processor is {live.cpu_temp}°C. Check the fan is plugged in and nothing is blocking it."
+  details_advanced: "At least one motherboard fan header reports 0 RPM while CPU temperature is 65°C or higher. Could be an unplugged/failed fan, a fan on a hub without tach, or a zero-RPM curve that should have spun up."
+  page: cooling
+
+- id: ram_xmp_off
+  when: "hw.ram.xmp_off"
+  severity: warning
+  title_simple: Your memory is running slower than it can
+  explain_simple: "It's running at {hw.ram.running_mts} but it's made for {hw.ram.rated_mts}. Turning on XMP (or EXPO) in the BIOS fixes it and makes games smoother."
+  details_advanced: "Configured memory speed is under 80% of the rated speed: the XMP/EXPO profile is off in BIOS. Enable it under the BIOS memory or AI Tweaker section. Test stability afterwards (RigLab → Stress test → memory)."
+
+- id: ram_single_channel
+  when: "hw.ram.channels == 1 and hw.ram.sticks == 1 and not hw.laptop"
+  severity: warning
+  title_simple: Your memory is using one lane instead of two
+  explain_simple: "Your PC has one memory stick. Two matching sticks are much faster, a bit like a two-lane road. It's a cheap upgrade."
+  details_advanced: "Single-channel memory halves memory bandwidth, costing 10-30% FPS in CPU-bound games and more on integrated graphics. Add a matching stick in the slot the motherboard manual says (usually A2/B2)."
+
+- id: drive_failing
+  when: "d.drives_bad >= 1"
+  severity: urgent
+  title_simple: A drive may be failing
+  explain_simple: "Windows says a drive isn't healthy. Back up your important files today, then look at replacing it."
+  details_advanced: "A physical disk reports unhealthy status, 95%+ wear, or uncorrected errors (S.M.A.R.T./storage reliability counters). See Hardware → Drives for the counters."
+  page: hardware
+
+- id: drive_warning
+  when: "d.drives_caution >= 1"
+  severity: warning
+  title_simple: A drive is showing early warning signs
+  explain_simple: "A drive has some errors or wear. It still works, but it's a good time to back up."
+  details_advanced: "Drive reliability counters show uncorrected read/write errors or 80%+ SSD wear."
+  page: hardware
+
+- id: drive_almost_full
+  when: "disk.windows_drive_free_pct < 10 and disk.windows_drive_free_pct >= 3"
+  severity: warning
+  title_simple: Your Windows drive is nearly full
+  explain_simple: "Only {disk.windows_drive_free_pct}% is free ({disk.windows_drive_free_gb} GB). Windows needs about 15% free to run well and to install updates."
+  details_advanced: "Low free space slows SSDs (less room for wear levelling and caching) and blocks Windows feature updates."
+  suggested_tool: clean_temp_files
+
+- id: drive_full
+  when: "disk.windows_drive_free_pct < 3"
+  severity: urgent
+  title_simple: Your Windows drive is full
+  explain_simple: "Only {disk.windows_drive_free_gb} GB is left. Windows and games can crash or refuse to update. Free some space now."
+  details_advanced: "Under 3% free on the system drive: page file growth, updates and app caches can fail."
+  suggested_tool: clean_temp_files
+
+- id: repeated_blue_screens
+  when: "crash.blue_screens >= 2"
+  severity: urgent
+  title_simple: Your PC has crashed with a blue screen more than once
+  explain_simple: "{crash.blue_screens} blue screens in the last 30 days. The most recent was {d.last_bsod}. RigLab can explain what it means."
+  details_advanced: "Two or more bug checks in 30 days. Common codes: 0x124 WHEA_UNCORRECTABLE_ERROR (unstable CPU/RAM overclock or voltage), 0x1A MEMORY_MANAGEMENT (RAM), 0xD1 DRIVER_IRQL (driver), 0x116 VIDEO_TDR (graphics driver/GPU), 0x133 DPC_WATCHDOG (storage/driver). See the Crash page."
+  page: crashes
+
+- id: one_blue_screen
+  when: "crash.blue_screens == 1"
+  severity: info
+  title_simple: Your PC had one blue screen recently
+  explain_simple: "One crash isn't a big worry. If it happens again, RigLab can help find out why."
+  details_advanced: "A single bug check in 30 days: {d.last_bsod}."
+  page: crashes
+
+- id: whea_errors
+  when: "crash.hardware_errors_whea >= 1"
+  severity: warning
+  title_simple: Your processor reported hardware errors
+  explain_simple: "These are early warnings that your processor or memory is right at the edge. An overclock, undervolt or memory setting is the usual cause."
+  details_advanced: "WHEA-Logger errors in the last 30 days. Typical causes: Curve Optimizer/undervolt too aggressive, RAM/FCLK overclock, low SoC/VDDIO voltage. Back off the last tuning change; run RigLab's memory stress test."
+  page: crashes
+
+- id: sudden_restarts
+  when: "crash.sudden_restarts >= 1"
+  severity: warning
+  title_simple: Your PC turned off suddenly
+  explain_simple: "It switched off {crash.sudden_restarts} time(s) without shutting down properly. That can be the power supply, overheating, or a power cut."
+  details_advanced: "Kernel-Power event 41 without a bug check: the system lost power or reset instantly. Check PSU capacity and age, cable seating (24-pin, EPS, PCIe), CPU temperatures and any recent overclock."
+  page: crashes
+
+- id: graphics_driver_resets
+  when: "crash.graphics_driver_resets >= 2"
+  severity: warning
+  title_simple: Your graphics driver keeps resetting
+  explain_simple: "It stopped and restarted {crash.graphics_driver_resets} times. An old driver or graphics card tuning is the usual cause."
+  details_advanced: "Display driver TDR events (LiveKernelEvent 141/117, bug check 0x116). Reset any GPU tuning to stock, then clean-install the latest driver."
+  suggested_tool: reset_to_stock
+
+- id: gpu_driver_old
+  when: "d.gpu_driver_age_days >= 365"
+  severity: warning
+  title_simple: Your graphics driver is over a year old
+  explain_simple: "It's from {d.gpu_driver_date}. New drivers fix crashes and make new games run better."
+  details_advanced: "Graphics driver release date over 365 days ago. Update from the card maker's site (NVIDIA / AMD / Intel) or Windows Update optional updates."
+  suggested_tool: open_windows_setting
+  args: {page: optional_updates}
+
+- id: startup_bloat
+  when: "tweaks.startup_heavy_on >= 4"
+  severity: info
+  title_simple: Lots of big apps open when Windows starts
+  explain_simple: "{tweaks.startup_heavy_on} heavy apps open by themselves. Turning some off makes your PC start faster."
+  details_advanced: "Startup entries estimated High impact (large executables or known heavy updaters) that are enabled."
+  page: tweaks
+
+- id: cpu_hog
+  when: "d.top_cpu_pct >= 60 and live.cpu_load >= 70"
+  severity: warning
+  title_simple: One program is using most of your processor
+  explain_simple: "{d.top_cpu_name} is using {d.top_cpu_pct}% right now. That can make everything else slow."
+  details_advanced: "Single process above 60% of total CPU while overall load is above 70%."
+
+- id: ram_hog
+  when: "live.ram_load >= 90"
+  severity: warning
+  title_simple: Your memory is almost full
+  explain_simple: "{live.ram_load}% is in use. The biggest user is {d.top_mem_name}. Closing it, or adding more memory, helps."
+  details_advanced: "RAM usage at or above 90%: Windows starts paging to disk, causing stutter."
+
+- id: power_saver_on_desktop
+  when: "d.power_saver and not hw.laptop"
+  severity: warning
+  title_simple: Your desktop is on the battery-saving power plan
+  explain_simple: "The Power saver plan slows your PC down to save power. Desktops don't need it."
+  details_advanced: "Active power plan is Power saver on a desktop. Switch to Balanced (recommended) or High performance."
+  suggested_tool: set_power_plan
+  args: {plan: Balanced}
+
+- id: windows_not_updated
+  when: "update.days_since_last >= 60"
+  severity: warning
+  title_simple: Windows hasn't updated in a while
+  explain_simple: "The last update was {update.days_since_last} days ago. Updates fix security holes and bugs."
+  details_advanced: "No installed Windows update (hotfix) in 60+ days. Windows Update may be paused or failing."
+  suggested_tool: open_windows_setting
+  args: {page: windows_update}
+
+- id: no_recent_restore_point
+  when: "restore.enabled != false and (restore.days_since_last >= 30 or d.no_restore_point)"
+  severity: info
+  title_simple: No safety backup in the last month
+  explain_simple: "A restore point is a safety backup of Windows' settings. It's good to have a fresh one."
+  details_advanced: "No System Restore point in the last 30 days."
+  suggested_tool: create_restore_point
+
+- id: restore_points_off
+  when: "restore.enabled == false"
+  severity: info
+  title_simple: Safety backups are switched off
+  explain_simple: "Windows can't make restore points, so risky changes can't be easily undone."
+  details_advanced: "System Protection is off for the Windows drive."
+  suggested_tool: enable_restore_points

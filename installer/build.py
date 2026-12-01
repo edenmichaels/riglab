@@ -218,6 +218,9 @@ def exe():
              "--distpath", DIST, "--workpath", WORK / "pyi", "--specpath", WORK,
              "--add-data", f"{SRC / 'riglab' / 'web'};riglab/web",
              "--add-data", f"{SRC / 'riglab' / 'tiers.json'};riglab",       # the Free / Pro split
+             "--add-data", f"{SRC / 'riglab' / 'health' / 'rules.yaml'};riglab/health",       # offline Health Check rules
+             "--add-data", f"{SRC / 'riglab' / 'assistant' / 'system_prompt.md'};riglab/assistant",   # RigLab Assistant's instructions
+             "--hidden-import", "yaml",
              "--collect-submodules", "riglab",
              "--collect-all", "pythonnet", "--collect-all", "clr_loader", "--collect-all", "webview", *gpl,
              "--hidden-import", "hid", "--hidden-import", "pynvml", "--hidden-import", "pystray._win32",
