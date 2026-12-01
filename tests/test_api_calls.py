@@ -8,7 +8,9 @@ WEB = ROOT / "riglab" / "web" / "js"
 
 
 def test_every_screen_call_exists_in_the_real_api():
-    api = set(re.findall(r"^    def ([a-z]\w*)\(", (ROOT / "riglab" / "api.py").read_text(encoding="utf-8"), re.M))
+    import inspect
+    from riglab.api import Api
+    api = {n for n, _ in inspect.getmembers(Api, inspect.isfunction) if not n.startswith("_")}
     missing = {}
     for f in WEB.glob("*.js"):
         if f.name == "demo.js":

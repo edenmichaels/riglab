@@ -276,14 +276,14 @@ function healthDial(opts = {}) {
     }
     was = running ? "running" : (v == null ? "none" : "done");
     ring.setAttribute("aria-label", running ? "Checking your PC" : v == null ? "PC health: not checked yet" : `PC health ${v} out of 100`);
-    say.textContent = running ? "Checking your PC. You can keep using it while this runs." : v == null ? "Run a quick check to get a health score for your PC." : (r.summary || "");
+    say.textContent = running ? "Checking your PC. You can keep using it while this runs." : v == null ? "Click Check my PC to get a health score. It's free and works offline." : (r.summary || "");
     buttons.replaceChildren(running ? h("div.stack", { style: { gap: "8px", alignItems: "center" } },
         h("div.small", (job.step || "Starting…") + (job.count ? ` (step ${job.index} of ${job.count})` : "")),
         h("div.small.muted", job.eta_text || ""),
         h("button.btn.sm", { onclick: () => Health.cancel() }, icon("stop"), "Cancel"))
       : h("div.row", { style: { gap: "10px", justifyContent: "center", flexWrap: "wrap" } },
         v != null ? h("span.small.muted", (r.kind === "full" ? "Full check " : "Quick check ") + ago(r.time) + ".") : null,
-        actionBtn("health.quick", () => Health.run("quick"), { cls: v == null ? "primary" : "sm", icon: "heart", always: true, label: v == null ? "Run a quick check" : "Quick check" }),
+        actionBtn("health.quick", () => Health.run("quick"), { cls: v == null ? "primary" : "sm", icon: "heart", always: true, label: v == null ? "Check my PC" : "Check again" }),
         opts.both ? actionBtn("health.full", () => Health.run("full"), { cls: "sm", icon: "search", always: true }) : null));
   };
   Health.subs.add(draw);

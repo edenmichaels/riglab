@@ -377,6 +377,7 @@ App.pages.settings = {
               sliderRow("Drives", 40, 80, a.drive_temp_max, 1, "°C", v => { a.drive_temp_max = v; })))),
         h("div.card", cardHead("General", "gear"), ...general, details("Technical settings", ...technical)),
         h("div.card", cardHead("About", "info"), ...about, ...supportBits(), creditsList()),
+        assistantSettingsCard(),
         helpCard()), applyBar(save));
       return;
     }
@@ -389,6 +390,7 @@ App.pages.settings = {
           sliderRow("Drives", 40, 80, a.drive_temp_max, 1, "°C", v => { a.drive_temp_max = v; }))),
       h("div.card", cardHead("General", "gear"), ...general, ...technical),
       h("div.card", cardHead("About", "info"), ...about, ...supportBits(), creditsList()),
+      assistantSettingsCard(),
       helpCard()), applyBar(save));
   },
 };

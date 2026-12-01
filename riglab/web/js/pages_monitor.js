@@ -55,7 +55,9 @@ function healthReport() {
     for (const i of sorted) {
       const btns = [];
       if (i.action) btns.push(actionBtn("fix." + i.action.id, () => Health.fix(i.action.id), { cls: "sm" + (i.state === "bad" ? ".primary" : ""), label: i.action.label, always: true }));
+      else if (i.tool) btns.push(h("button.btn.sm" + (i.state === "bad" ? ".primary" : ""), { title: i.tool_label, onclick: () => fixWithCard(i.tool, i.tool_args, i.say) }, "Fix it"));
       else if (i.page && i.fix) btns.push(h("button.btn.sm" + (i.state === "bad" ? ".primary" : ""), { onclick: () => go(i.page) }, i.fix));
+      if (i.ask && i.state !== "good" && App.asstPro) btns.push(askBtn(i.ask, { screen: "dashboard" }));
       parts.push(h("div.report-item", dot(i.state, (XD.legend || {})[i.state]),
         h("div", { style: { minWidth: 0 } }, h("div.tl-name", i.title), h("div.small.muted", i.say),
           i.lines && i.state !== "good" ? h("ul.pp-list.small.muted", i.lines.map(l => h("li", l))) : null,

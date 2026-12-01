@@ -54,7 +54,7 @@ _FALLBACK_TIERS = {
     "free_limits": {"fan_curves": 1, "stress_minutes": 10},
     "pro": {k: k for k in ("gpu_tune", "oc_validate", "stress_unlimited", "bench_history", "lighting_fx",
                            "fan_curves_unlimited", "overlay", "logging", "crash_analyze", "tweaks", "accent_lighting",
-                           "monthly_summary")},
+                           "monthly_summary", "assistant_more")},
     "prices_aud": {"pro_month": 4.99, "pro_year": 39.99, "lifetime": 89.0},
 }
 

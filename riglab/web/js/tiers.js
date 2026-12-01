@@ -40,7 +40,8 @@ window.DEMO_TIERS = {
   "crash_analyze": "Crash analysis (why it crashed)",
   "tweaks": "Windows tweaks, power plans and the startup manager",
   "accent_lighting": "App colours that follow your lighting",
-  "monthly_summary": "Monthly health summary"
+  "monthly_summary": "Monthly health summary",
+    "assistant_more": "RigLab Assistant: lots more chats each month, and Ask about this on every Health Check card"
  },
  "prices_aud": {
   "pro_month": 4.99,

@@ -125,7 +125,7 @@ class DemoApi {
     return v.toFixed(1) + " " + d.unit;
   }
   // ------------------------------------------------------------ api
-  async info() { const ui = this.uiCfg ||= this._uiLoad(); return { ui, view: ui.view || "simple", lights: window.EXPLAIN_DATA ? window.EXPLAIN_DATA.lights : {}, version: "3.16.0", admin: true, sensor_driver: true, windows_name: "Alex Preview", platform: "win32", demo: true, status: this.status() }; }
+  async info() { const ui = this.uiCfg ||= this._uiLoad(); return { ui, view: ui.view || "simple", lights: window.EXPLAIN_DATA ? window.EXPLAIN_DATA.lights : {}, version: "3.17.0", admin: true, sensor_driver: true, windows_name: "Alex Preview", platform: "win32", demo: true, status: this.status() }; }
   status() { return { "LibreHardwareMonitor": "active", "liquidctl (fan hubs / AIOs)": "active", "NVIDIA NVML": "active", psutil: "active" }; }
   async snapshot() {
     this.sample(0);
@@ -453,7 +453,14 @@ class DemoApi {
     const steps = [
       ["Checking temperatures, memory, space, fans, drives and crashes", 1.2, () => [it("cpu_temp", "good"), it("gpu_temp", "good"), it("ram_load", "good"),
         it("disk_free", "warn", { say: say("disk_free", "warn") + " (48 GB free)", page: "storage", fix: "Free up space" }), it("fans", "good"),
-        it("crashes", "warn", { page: "crashes", fix: "Find out why" }), it("drives", "good")]],
+        it("crashes", "warn", { page: "crashes", fix: "Find out why" }), it("drives", "good"),
+        { id: "rule.ram_xmp_off", title: "Your memory is running slower than it can", state: "warn", severity: "warning",
+          say: "It's running at 4800 but it's made for 6000. Turning on XMP (or EXPO) in the BIOS fixes it and makes games smoother.",
+          details: "Configured memory speed is under 80% of the rated speed: the XMP/EXPO profile is off in BIOS.",
+          ask: "About my Health Check: Your memory is running slower than it can. How do I turn on XMP?" },
+        { id: "rule.no_recent_restore_point", title: "No safety backup in the last month", state: "good", severity: "info",
+          say: "A restore point is a safety backup of Windows' settings. It's good to have a fresh one.", tool: "create_restore_point", tool_args: {},
+          tool_label: "Make a safety backup", ask: "About my Health Check: No safety backup in the last month." }]],
       ["Checking virus protection", 0.6, () => [this.demoNorton ? { id: "virus_protection", title: "Virus protection", state: "good", say: "Your PC is protected by Norton 360." }
         : { id: "virus_protection", title: "Virus protection", state: "good", say: "Windows Defender is on and up to date.", details: '{"AMRunningMode":"Normal","AntivirusSignatureAge":0}' }]],
       ["Looking for problems in Device Manager", 0.6, () => [{ id: "devices", title: "Devices", state: "warn", say: "SM Bus Controller has no driver installed.",
@@ -793,8 +800,110 @@ class DemoApi {
   async update_download() { this._upd = Date.now(); return this.update_status(); }
   async update_status() { const k = this._upd ? Math.min(1, (Date.now() - this._upd) / 3000) : 0; return { busy: !!this._upd && k < 1, progress: k, msg: k < 1 ? "Downloading…" : "Ready to install. RigLab will close, update, and open again.", ready: k >= 1, version: "3.14.0", notes: "" }; }
   async update_install() { return { ok: false, msg: "Preview mode - nothing to install." }; }
-  async diagnostics_copy() { return { ok: true, text: "RigLab 3.16.0 (preview)\nWindows: Windows-11-10.0.26100\nAdmin: True\nCPU: AMD Ryzen 7 7800X3D\nGPU: NVIDIA GeForce RTX 4070 SUPER" }; }
+  async diagnostics_copy() { return { ok: true, text: "RigLab 3.17.0 (preview)\nWindows: Windows-11-10.0.26100\nAdmin: True\nCPU: AMD Ryzen 7 7800X3D\nGPU: NVIDIA GeForce RTX 4070 SUPER" }; }
   async feedback_send(text) { return (text || "").trim().length < 3 ? { ok: false, error: "Type a few words first." } : { ok: true, msg: "Thanks! (Preview - nothing was sent.)" }; }
+  // ---------------------------------------------------------------- RigLab Assistant (3.17): a scripted pretend chat
+  _asst() { return (this.asst ||= { settings: { enabled: true, consent: false, proactive: false, keep_history: true }, convs: {}, history: [], used: 1 }); }
+  async assistant_status() { const a = this._asst(); return { ...a.settings, set_up: true, plan: "free", view: (this.uiCfg || {}).view || "simple", suggestion: null }; }
+  async assistant_settings(v) { const a = this._asst(); for (const k of ["enabled", "consent", "proactive", "keep_history"]) if (typeof v[k] === "boolean") a.settings[k] = v[k]; return this.assistant_status(); }
+  async assistant_start(screen, topic) {
+    const a = this._asst();
+    if (!a.settings.enabled) return { ok: false, code: "off", msg: "RigLab Assistant is switched off." };
+    if (!a.settings.consent) return { ok: false, code: "consent", msg: "Please read what RigLab Assistant sends first." };
+    const id = "demo" + Date.now();
+    a.convs[id] = { id, events: [], queue: [], busy: false, screen, title: "", cards: {} };
+    return { ok: true, id };
+  }
+  _q(c, ms, ev) { c.queue.push([Date.now() + ms, ev]); }
+  _say(c, at, text) { const words = text.split(" "); words.forEach((w, i) => this._q(c, at + i * 35, { kind: "text", text: (i ? " " : "") + w })); return at + words.length * 35; }
+  async assistant_send(id, text) {
+    const c = this._asst().convs[id];
+    if (!c) return { ok: false, msg: "That chat has ended." };
+    if (c.busy) return { ok: false, msg: "Still answering" };
+    c.busy = true; c.title = c.title || text.slice(0, 60); this._asst().used++;
+    c.events.push({ seq: c.events.length + 1, kind: "user", text });
+    const q = text.toLowerCase();
+    let t = 300;
+    const status = (line, tool) => { this._q(c, t, { kind: "status", text: line, tool, args: {} }); t += 700; };
+    if (/hot|loud|fan|noise|temp/.test(q)) {
+      status("Reading your Health Check…", "get_health_check_results"); status("Checking your temperatures…", "get_live_sensors"); status("Looking at the last few minutes…", "get_sensor_history");
+      t = this._say(c, t, "Your processor reached **91°C** in the last 30 minutes while you were gaming. It's best under about 85°C. Your fans are only at 35%, so they're not keeping up.");
+      t = this._say(c, t + 200, " The easiest fix is to let your fans spin faster when your PC gets warm.");
+      this._q(c, t + 300, { kind: "card", card: { id: "c1", tool: "apply_fan_preset", args: { preset: "Performance" }, title: "Change how fast your fans spin", risk: "low",
+        what: "Set every fan to Performance.", why: "Your processor reached 91°C. It's best under about 85°C.", state: "waiting",
+        preview: { ok: true, name: "apply_fan_preset", title: "Change how fast your fans spin", risk: "low", reversible: true, undo: "Change history → Undo, or pick another preset.", needs_restore_point: false } } });
+      c.after = { c1: ["Done! Your fans now speed up sooner. I'll check your temperatures again: your processor is **63°C** now. If it still gets loud, cleaning the dust out of the fans is the next step (turn the PC off and unplug it first).", "OK, no change. If it gets too hot again, cleaning the dust out of the fans is a good free fix."] };
+    } else if (/light|sunset|colour|color|rgb|blue/.test(q)) {
+      status("Looking at your lights…", "get_lighting_devices");
+      t = this._say(c, t, "You have 4 lighting devices. For a sunset I'd use a warm orange fading into pink.");
+      this._q(c, t + 300, { kind: "card", card: { id: "c2", tool: "set_lighting", args: { effect: "Static", color: "#ff7a2f" }, title: "Change your lights", risk: "low",
+        what: "Change your lights: Static, #ff7a2f.", why: "A warm sunset orange on every device.", state: "waiting",
+        preview: { ok: true, title: "Change your lights", risk: "low", reversible: true, undo: "Change history → Undo puts the last lighting back." } } });
+      c.after = { c2: ["Done - your lights are sunset orange now. Animated sunsets (orange fading into pink) are part of RigLab Pro.", "OK, I'll leave your lights as they are."] };
+    } else if (/crash|blue screen/.test(q)) {
+      status("Looking for recent crashes…", "get_recent_crashes");
+      t = this._say(c, t, "Your PC had **2 blue screens** this week, both called **WHEA_UNCORRECTABLE_ERROR**. That means the processor found a hardware error it couldn't fix.\n\nMost likely cause: the memory setting you changed on Monday (XMP at 6000). It's right at the edge for your memory.\n\n1. Go back to the memory's normal speed in the BIOS, or\n2. Run RigLab's memory stress test to check it.\n\nWant me to explain how to change it in the BIOS?");
+    } else {
+      status("Reading your Health Check…", "get_health_check_results"); status("Checking your temperatures…", "get_live_sensors");
+      t = this._say(c, t, "Your PC looks **healthy**. Your processor is 52°C and your graphics card is 45°C, which is cool. Your drive has plenty of space and there were no crashes this month.\n\nOne thing worth fixing: your memory runs at 4800 but it's made for 6000. Turning on XMP in the BIOS makes games a bit smoother. Want to know how?");
+    }
+    this._q(c, t + 100, { kind: "done" });
+    return { ok: true };
+  }
+  async assistant_poll(id, since) {
+    const c = this._asst().convs[id];
+    if (!c) return { events: [], busy: false, gone: true };
+    const now = Date.now();
+    while (c.queue.length && c.queue[0][0] <= now && !c.waiting) {
+      const [, ev] = c.queue.shift();
+      if (ev.kind === "text" && c.events.length && c.events[c.events.length - 1].kind === "text") { c.events[c.events.length - 1].text += ev.text; continue; }
+      c.events.push({ ...ev, seq: c.events.length + 1 });
+      if (ev.kind === "card") c.waiting = ev.card.id;
+      if (ev.kind === "done") c.busy = false;
+    }
+    const out = c.events.filter(e => e.seq > since);
+    const lt = [...c.events].reverse().find(e => e.kind === "text");
+    if (lt && lt.seq <= since) out.unshift({ ...lt });
+    return { events: out, busy: c.busy };
+  }
+  async assistant_decide(id, card, decision) {
+    const c = this._asst().convs[id];
+    if (!c || c.waiting !== card) return { ok: false };
+    c.waiting = null;
+    const done = decision === "do";
+    c.events.push({ seq: c.events.length + 1, kind: "card_update", id: card, state: done ? "done" : "declined", text: done ? "Done" : "" });
+    const msg = ((c.after || {})[card] || [])[done ? 0 : 1] || "OK.";
+    const base = Date.now() + 400;
+    c.queue = c.queue.filter(([, e]) => e.kind !== "done").map(([t, e]) => [Math.max(t, base), e]);
+    msg.split(" ").forEach((w, i) => c.queue.push([base + 300 + i * 35, { kind: "text", text: (i ? " " : "") + w }]));
+    c.queue.push([base + 400 + msg.split(" ").length * 35, { kind: "done" }]);
+    if (done) this._log("assistant", "RigLab Assistant: " + (card === "c1" ? "fans set to Performance" : "lights changed"), null, null, true, "assistant", "Low", "lighting");
+    return { ok: true };
+  }
+  async assistant_keep() { return { ok: true }; }
+  async assistant_stop(id) { const c = this._asst().convs[id]; if (c) { c.queue = [[Date.now(), { kind: "notice", text: "Stopped." }], [Date.now(), { kind: "done" }]]; c.waiting = null; } return { ok: true }; }
+  async assistant_last_sent() {
+    return { text: JSON.stringify({ conversation_id: "demo…", view: "simple", plan: "free", token: null, machine_id: "(a one-way code for this PC - not its name or serial number)",
+      snapshot: { pc: { type: "desktop", cpu: "AMD Ryzen 7 7800X3D 8-Core Processor", gpus: ["NVIDIA GeForce RTX 4070 SUPER"], ram: { total_gb: 32, sticks: 2, rated_mts: 6000, running_mts: 4800, xmp_off: true } },
+        now: { cpu_temp: 52, gpu_temp: 45, cpu_load: 12, gpu_load: 4, ram_load: 38 }, health_findings: [{ id: "ram_xmp_off", severity: "warning", title: "Your memory is running slower than it can" }] },
+      messages: [{ role: "user", content: "Is my PC healthy?" }], tools: ["get_system_overview", "get_live_sensors", "…"] }, null, 2) };
+  }
+  async assistant_history() { return Object.values(this._asst().convs).filter(c => c.events.length).map(c => ({ id: c.id, title: c.title, time: Date.now() / 1000,
+    items: c.events.filter(e => ["user", "text"].includes(e.kind)).map(e => ({ kind: e.kind, text: e.text })) })).reverse(); }
+  async assistant_history_clear() { const a = this._asst(); for (const k of Object.keys(a.convs)) if (!a.convs[k].busy) delete a.convs[k]; return { ok: true }; }
+  async assistant_quota() { const a = this._asst(); return { set_up: true, plan: "free", used: a.used, total: 5, left: Math.max(0, 5 - a.used) }; }
+  async tool_preview(name, args) {
+    const T = { create_restore_point: ["Make a safety backup", "none", false, ""], apply_fan_preset: ["Change how fast your fans spin", "low", true, "Change history → Undo."],
+      set_power_plan: ["Change the power plan", "low", true, "Change history → Undo."], clean_temp_files: ["Clear temporary files", "low", false, ""],
+      open_windows_setting: ["Open a Windows settings page", "none", false, ""], reset_to_stock: ["Put everything back to normal", "none", false, ""] }[name] || [name, "low", false, ""];
+    return { ok: true, name, title: T[0], kind: "action", risk: T[1], reversible: T[2], undo: T[3], needs_restore_point: false, restore: null, blocked: null };
+  }
+  async tool_run(name, args, confirmed) {
+    if (!confirmed) return { ok: false, error: "Changes only happen after you click Do it." };
+    const p = await this.tool_preview(name, args);
+    this._log("fix", "Fix it: " + p.title, null, null, false, "fix", p.risk === "none" ? "None" : "Low");
+    return { ok: true, msg: name === "create_restore_point" ? "Safety backup made." : "Done" };
+  }
   async privacy_list() {
     return [["Internet speed test", "When you click Start on Speed Test", "Test data only", "speed.cloudflare.com"],
       ["Licence activation, trial, restore, re-check", "When you click a Plan & licence button, and a weekly re-check if you have a subscription", "Your key or email, a one-way PC code, the PC's name", "RigLab licence server"],

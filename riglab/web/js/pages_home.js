@@ -45,6 +45,7 @@ App.pages.home = {
     this.loadMonth();
     this.loadStorage();
     this.mountPreview();
+    this.loadSuggestion();
     if (this.demoPick) this.drawDemoPick();
   },
   leave() {
@@ -70,8 +71,10 @@ App.pages.home = {
     this.issue.replaceChildren(
       h("div.home-line", dot(overall), h("span", overall === "good" ? "Your PC is healthy." : overall === "warn" ? "Your PC is mostly fine." : "Your PC needs some attention.")),
       top ? h("div.home-line.home-top", dot(top.state), h("span", h("b", top.title), " - " + (top.say || "")),
-        top.fix ? h("button.btn.sm.primary", { onclick: () => Health.fix(top.fix) }, "Fix it")
-          : h("button.btn.sm", { onclick: () => go(top.page || "dashboard") }, "View")) : null,
+        top.tool ? h("button.btn.sm.primary", { onclick: () => fixWithCard(top.tool, top.tool_args, top.say) }, "Fix it")
+          : top.action ? h("button.btn.sm.primary", { onclick: () => Health.fix(top.action.id) }, "Fix it")
+          : h("button.btn.sm", { onclick: () => go(top.page || "dashboard") }, "View"),
+        askBtn(top.ask || `About my Health Check: ${top.title}. ${top.say || ""}`, { screen: "home", label: "Ask" })) : null,
       h("div.home-line.small.muted", icon("clock"), h("span", `Last checked ${ago(r.time)}.`)));
   },
 
@@ -83,7 +86,9 @@ App.pages.home = {
     const busy = m.cpu_load != null ? Math.round(m.cpu_load) : null;
     const st = this.storage;
     const fact = (ic, label, value, state, title) => h("div.home-fact", { title },
-      h("span.home-fact-ic", icon(ic)), h("span.home-fact-l", label), h("span.home-fact-v", state ? dot(state) : null, value));
+      h("span.home-fact-ic", icon(ic)), h("span.home-fact-l", label), h("span.home-fact-v", state ? dot(state) : null, value,
+        state === "warn" || state === "bad" ? h("button.ibtn.ask-mini", { title: "Ask RigLab Assistant about this", "aria-label": "Ask RigLab Assistant about this",
+          onclick: () => Assistant.open({ ask: `My ${label.toLowerCase()} shows ${value}. Is that a problem?`, screen: "home" }) }, icon("sparkle")) : null));
     this.facts.replaceChildren(
       fact("thermo", "Processor temperature", temp == null ? "Not available" : `${temp}°C - ${temp < 70 ? "cool" : temp < 85 ? "warm" : "hot"}`, word(temp, 70, 85),
         temp == null ? "Needs the sensor driver" : "Under 70° is cool, 70-85° is warm, over 85° is hot"),
@@ -120,6 +125,15 @@ App.pages.home = {
       ? h("button.home-line.home-month-line", { onclick: () => go("history"), title: "Open Change history" }, icon("calendar"),
         h("span", h("b", "This month: "), m.lines.join(" · ")), h("span.muted", "→"))
       : h("div.home-line.small.muted", icon("calendar"), h("span", "Your monthly summary appears after a few days of use.")));
+  },
+
+  /* opt-in proactive help: after a too-hot warning, offer RigLab Assistant (Settings → RigLab Assistant) */
+  async loadSuggestion() {
+    let s;
+    try { s = await App.api.assistant_status(); } catch { return; }
+    if (!s || !s.suggestion || !s.enabled || !this.el.isConnected) return;
+    this.el.prepend(h("div.mt", banner("warn", "thermo", `<b>${safe(s.suggestion.title)}</b>. Want RigLab Assistant to take a look?`,
+      h("button.btn.sm.primary", { onclick: () => Assistant.open({ ask: `${s.suggestion.title}. ${s.suggestion.text} What's going on?`, screen: "home" }) }, icon("sparkle"), "Take a look"))));
   },
 
   // ------------------------------------------------------------------ lighting panel
