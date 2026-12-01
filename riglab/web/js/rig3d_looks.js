@@ -171,40 +171,111 @@ function addFloor(sc, style, id, themeColour) {
   sc.fog = new T.Fog(style.bg, 3.5, 9);
 }
 
-/* ---------- 3.17.2: one neutral studio for every look - a white backdrop, bright at the top, with a light
-   shining straight down onto the PC (a bright pool on the floor and a soft shadow under it). Only the PC
-   itself changes between looks. ---------- */
-const STUDIO = { top: "#ffffff", mid: "#eef0f3", bottom: "#d5d9e0", floor: 0xd3d8df, fog: 0xe2e5ea };
+/* ---------- 3.17.4: a futuristic studio, the same for every look - a backdrop that's bright at the top with a
+   soft beam of light coming down onto a desk. The desk is picked in Customise; shiny desks show a reflection of
+   the PC, and the RGB spills coloured light onto the desk (rig3d.js adds those lights). Only the PC changes
+   between looks. ---------- */
+const STUDIO = { top: "#f4f8ff", mid: "#aab6c9", low: "#2a3242", bottom: "#0b0f17", fog: 0x1a2130 };
+// reflect: how mirror-like the top is (0 = not at all). rough/metal: how it catches light.
+const DESKS = {
+  glass: { name: "Smoked glass", color: 0x10141c, rough: .08, metal: .3, reflect: .62 },
+  carbon: { name: "Carbon fibre", tex: "carbon", color: 0xffffff, rough: .32, metal: .45, reflect: .34 },
+  grid: { name: "Neon grid", tex: "grid", color: 0xffffff, rough: .2, metal: .2, reflect: .45, glow: true },
+  black: { name: "Gloss black", color: 0x0d0f13, rough: .18, metal: .1, reflect: .42 },
+  marble: { name: "White marble", tex: "marble", color: 0xffffff, rough: .15, metal: 0, reflect: .3 },
+  walnut: { name: "Walnut", wood: ["#5e3d28", "#3e2617", "#76503a"], color: 0xffffff, rough: .45, metal: 0, reflect: .16 },
+  oak: { name: "Light oak", wood: ["#c89a68", "#a87a4b", "#d9b183"], color: 0xffffff, rough: .5, metal: 0, reflect: .12 },
+};
+const DESK_W = 3.4, DESK_D = 1.9, DESK_Z = .18, DESK_T = .06;
+const canvasTex = (w, h, draw, rep) => {
+  const c = document.createElement("canvas"); c.width = w; c.height = h; draw(c.getContext("2d"), w, h);
+  const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4;
+  if (rep) { t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(rep[0], rep[1]); }
+  return t;
+};
+const deskTex = {};
+function deskTexture(id) {
+  if (deskTex[id]) return deskTex[id];
+  const d = DESKS[id];
+  let t = null;
+  if (d.wood) { FLOORS[id] ||= { wood: d.wood }; t = wood(id).clone(); t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(1.4, 1.6); t.needsUpdate = true; }
+  else if (d.tex === "carbon") t = canvasTex(64, 64, (g) => {                     // 2x2 twill weave
+    g.fillStyle = "#15171c"; g.fillRect(0, 0, 64, 64);
+    for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) {
+      const gr = g.createLinearGradient(x * 16, y * 16, x * 16 + ((x + y) % 2 ? 16 : 0), y * 16 + ((x + y) % 2 ? 0 : 16));
+      gr.addColorStop(0, "#2b2f37"); gr.addColorStop(.5, "#1a1d23"); gr.addColorStop(1, "#30343d");
+      g.fillStyle = gr; g.fillRect(x * 16 + 1, y * 16 + 1, 14, 14);
+    }
+  }, [40, 22]);
+  else if (d.tex === "grid") t = canvasTex(256, 256, (g) => {                       // dark glass with a glowing grid
+    g.fillStyle = "#070a12"; g.fillRect(0, 0, 256, 256);
+    g.strokeStyle = "rgba(60,220,255,.85)"; g.lineWidth = 2; g.shadowColor = "#3cdcff"; g.shadowBlur = 8;
+    for (let i = 0; i <= 256; i += 64) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, 256); g.stroke(); g.beginPath(); g.moveTo(0, i); g.lineTo(256, i); g.stroke(); }
+  }, [6, 3.4]);
+  else if (d.tex === "marble") t = canvasTex(512, 512, (g) => {                     // soft grey veins on white
+    g.fillStyle = "#eef0f2"; g.fillRect(0, 0, 512, 512);
+    let seed = 5; const rnd = () => ((seed = (seed * 9301 + 49297) % 233280) / 233280);
+    for (let v = 0; v < 14; v++) {
+      g.strokeStyle = `rgba(120,128,140,${.08 + rnd() * .22})`; g.lineWidth = .5 + rnd() * 2.5;
+      let x = rnd() * 512, y = 0; g.beginPath(); g.moveTo(x, y);
+      while (y < 512) { x += (rnd() - .5) * 40; y += 10 + rnd() * 20; g.lineTo(x, y); }
+      g.stroke();
+    }
+  }, [1.5, 1]);
+  return (deskTex[id] = t);
+}
+function deskId(v) { return DESKS[v] ? v : "glass"; }
+
 let studioBg = null;
 function studioBackdrop() {
   if (studioBg) return studioBg;
-  const c = document.createElement("canvas"); c.width = 4; c.height = 256;
-  const g = c.getContext("2d"), gr = g.createLinearGradient(0, 0, 0, 256);
-  gr.addColorStop(0, STUDIO.top); gr.addColorStop(.55, STUDIO.mid); gr.addColorStop(1, STUDIO.bottom);
-  g.fillStyle = gr; g.fillRect(0, 0, 4, 256);
-  const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace;
-  return (studioBg = t);
+  return (studioBg = canvasTex(4, 512, (g) => {
+    const gr = g.createLinearGradient(0, 0, 0, 512);
+    gr.addColorStop(0, STUDIO.top); gr.addColorStop(.32, STUDIO.mid); gr.addColorStop(.62, STUDIO.low); gr.addColorStop(1, STUDIO.bottom);
+    g.fillStyle = gr; g.fillRect(0, 0, 4, 512);
+  }));
 }
-function addStudio(sc, style) {
+/* the studio: backdrop, beam of light from above, the desk, and soft lights. Returns the desk's reflect amount. */
+function addStudio(sc, style, desk) {
+  const id = deskId(desk), d = DESKS[id];
   sc.background = studioBackdrop();
-  const size = 40, opts = { color: STUDIO.floor };
-  const m = style.unlit ? new T.MeshBasicMaterial(opts) : style.toon ? new T.MeshToonMaterial(opts)
-    : new T.MeshStandardMaterial({ ...opts, roughness: .85, metalness: 0, envMapIntensity: .2 });
-  sc.add(new T.Mesh(new T.PlaneGeometry(size, size).rotateX(-Math.PI / 2), m));
-  // the light from above: a bright pool on the floor around the PC...
-  const pool = new T.Mesh(new T.PlaneGeometry(2.6, 2.6).rotateX(-Math.PI / 2),
-    new T.MeshBasicMaterial({ map: SOFT, color: 0xffffff, transparent: true, opacity: .95, depthWrite: false }));
-  pool.position.y = .001; sc.add(pool);
-  // ...a soft shadow right under it...
-  const shadow = new T.Mesh(new T.PlaneGeometry(1.15, 1.15).rotateX(-Math.PI / 2),
-    new T.MeshBasicMaterial({ map: SOFT, color: 0x000000, transparent: true, opacity: .32, depthWrite: false }));
-  shadow.position.y = .002; sc.add(shadow);
-  // ...and real light from above for the looks that use lights
-  if (!style.unlit) {
-    const top = new T.DirectionalLight(0xffffff, style.toon ? .6 : .9); top.position.set(0, 6, .6); sc.add(top);
-    sc.add(new T.HemisphereLight(0xffffff, 0xcfd4dc, .35));
+  sc.fog = new T.Fog(STUDIO.fog, 6, 14);
+  // soft lights (no harsh key light): sky from above, a gentle top light, and a cool rim from behind
+  sc.add(new T.HemisphereLight(0xeef4ff, 0x141a26, style.unlit ? .9 : .55));
+  const top = new T.DirectionalLight(0xffffff, style.unlit ? .4 : .55); top.position.set(.4, 6, 1.2); sc.add(top);
+  const rim = new T.DirectionalLight(0x7fdcff, .45); rim.position.set(-2.5, 2.2, -3); sc.add(rim);
+  // the beam of light coming down onto the desk
+  const beamTex = canvasTex(4, 256, (g) => {
+    const gr = g.createLinearGradient(0, 0, 0, 256);
+    gr.addColorStop(0, "rgba(255,255,255,.9)"); gr.addColorStop(.7, "rgba(255,255,255,.18)"); gr.addColorStop(1, "rgba(255,255,255,0)");
+    g.fillStyle = gr; g.fillRect(0, 0, 4, 256);
+  });
+  const beam = new T.Mesh(new T.CylinderGeometry(.35, 1.45, 4.2, 40, 1, true),
+    new T.MeshBasicMaterial({ map: beamTex, transparent: true, opacity: .1, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide, fog: false }));
+  beam.position.y = 2.1; beam.renderOrder = 3; sc.add(beam);
+  // the desk: a top (see-through by `reflect`, so the mirrored PC under it shows as a reflection), a solid edge
+  // all the way round, and a dark base under the reflection
+  const map = deskTexture(id);
+  const topMat = new T.MeshStandardMaterial({ color: d.color, map, roughness: d.rough, metalness: d.metal,
+    transparent: d.reflect > 0, opacity: 1 - d.reflect, envMapIntensity: .6 });
+  if (d.glow) { topMat.emissive = new T.Color(0xffffff); topMat.emissiveMap = map; topMat.emissiveIntensity = .55; }
+  const deskTop = new T.Mesh(new T.PlaneGeometry(DESK_W, DESK_D).rotateX(-Math.PI / 2), topMat);
+  deskTop.position.set(0, 0, DESK_Z); deskTop.renderOrder = 1; sc.add(deskTop);
+  const edgeMat = new T.MeshStandardMaterial({ color: map ? 0xffffff : d.color, map, roughness: .4, metalness: d.metal });
+  for (const [w, dd, x, z] of [[DESK_W, .02, 0, DESK_Z + DESK_D / 2], [DESK_W, .02, 0, DESK_Z - DESK_D / 2], [.02, DESK_D, DESK_W / 2, DESK_Z], [.02, DESK_D, -DESK_W / 2, DESK_Z]]) {
+    const e = new T.Mesh(new T.BoxGeometry(w, DESK_T, dd), edgeMat); e.position.set(x, -DESK_T / 2, z); sc.add(e);
   }
-  sc.fog = new T.Fog(STUDIO.fog, 4, 11);
+  const glowStrip = new T.Mesh(new T.BoxGeometry(DESK_W, .006, .006), new T.MeshBasicMaterial({ color: 0x5fe3ff }));   // a thin light along the front edge
+  glowStrip.position.set(0, -.004, DESK_Z + DESK_D / 2 + .012); sc.add(glowStrip);
+  const base = new T.Mesh(new T.PlaneGeometry(DESK_W, DESK_D).rotateX(-Math.PI / 2),
+    new T.MeshBasicMaterial({ color: new T.Color(d.color).multiplyScalar(map ? .12 : .5), map: map || null }));
+  if (map) base.material.color.setScalar(.14);
+  base.position.set(0, -1.6, DESK_Z); sc.add(base);
+  // a soft shadow under the PC
+  const shadow = new T.Mesh(new T.PlaneGeometry(1.1, 1.1).rotateX(-Math.PI / 2),
+    new T.MeshBasicMaterial({ map: SOFT, color: 0x000000, transparent: true, opacity: .45, depthWrite: false }));
+  shadow.position.y = .003; shadow.renderOrder = 2; sc.add(shadow);
+  return { reflect: d.reflect, deskTop };
 }
 
 /* soft round patch texture: the shadow under the PC in the studio style */
@@ -403,10 +474,10 @@ function buildPc(scene, model, style) {
     if (open) pc.rotation.y = -Math.PI / 2;
   }
   const leds = consolidate(world, style, spinners);
-  return { leds, spinners, H: unitsH, target: new T.Vector3(0, unitsH * .5, 0),
-    dist: (model.form === "laptop" ? 1.95 : 2.0 + unitsH * .9) * .74 };            // 3.17.2: starts closer to the PC
+  return { leds, spinners, world, H: unitsH, target: new T.Vector3(0, unitsH * .5, 0),
+    dist: (model.form === "laptop" ? 1.95 : 2.0 + unitsH * .9) * .84 };            // 3.17.2: starts closer to the PC
 }
 
 
-  return { STYLES, buildPc, addFloor, addStudio, SOFT, FLOORS };
+  return { STYLES, buildPc, addFloor, addStudio, SOFT, FLOORS, DESKS, deskId };
 }

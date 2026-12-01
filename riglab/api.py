@@ -1849,7 +1849,7 @@ ACCENTS = ("theme", "cyan", "violet", "emerald", "amber", "crimson", "ocean", "m
 # 3.16 Home 3D PC: the look, the floor, and "my PC's parts" (anything missing = what RigLab detected).
 # Keep in step with LOOKS / FLOORS / BUILD_OPTIONS in web/js/rigmodel.js (tests/test_rig_looks.py checks they match).
 RIG_LOOKS = ("neon", "linework", "studio", "holo", "toon", "blueprint", "chrome")
-RIG_FLOORS = ("theme", "oak", "walnut", "black", "white", "grey", "navy")
+RIG_FLOORS = ("glass", "carbon", "grid", "black", "marble", "walnut", "oak")    # desks (3.17.4)
 RIG_BUILD = {"case": ("full", "atx", "matx", "itx", "open"), "cooler": ("air", "low", "aio240", "aio360"),
              "fanpos": ("front", "back", "both"), "fans": ("quiet", "standard", "airflow", "max"),
              "gpu": ("high", "mid", "entry", "none")}

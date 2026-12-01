@@ -3,6 +3,17 @@
 Version numbers: MAJOR.MINOR.PATCH. MINOR for new features (like 3.13), PATCH for fixes only (3.13.1).
 The full plain-English notes for each version are in README.txt ("NEW IN ...") and are what the update screen shows.
 
+## 3.17.4 - A futuristic 3D PC on a desk
+- The 3D PC stands on a desk again, in a futuristic studio: a backdrop that's bright at the top and dark at the
+  bottom, with a soft beam of light coming down onto the desk. Seven desks to pick in Customise: Smoked glass
+  (default), Carbon fibre, Neon grid, Gloss black, White marble, Walnut, Light oak (older floor choices load as
+  Smoked glass)
+- Shiny desks reflect the PC and its lights
+- The RGB throws soft coloured light onto the desk and inside the case, and every light has a gentle glow
+- Softer lighting (filmic tone mapping, no harsh key light, a cool rim light from behind)
+- Smoother RGB flow: colours glide between updates, and the picture draws at up to 60 frames a second (it still
+  switches to 2D by itself on a PC that can't keep up)
+
 ## 3.17.3 - Frozen lighting controllers
 - When a lighting device RigLab has seen before is missing, Windows can still see it on USB, and no other app is
   holding it, RigLab says its chip has probably frozen and how to wake it: shut down, switch the power supply off

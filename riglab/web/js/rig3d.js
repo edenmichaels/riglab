@@ -61,6 +61,8 @@ class RigScene {
     this.renderer = new T.WebGLRenderer({ antialias: true, powerPreference: "low-power" });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25));
     this.renderer.outputColorSpace = T.SRGBColorSpace;
+    this.renderer.toneMapping = T.ACESFilmicToneMapping;    // 3.17.4: softer, filmic light - no harsh highlights
+    this.renderer.toneMappingExposure = 1.05;
     host.append(this.renderer.domElement);
     this.camera = new T.PerspectiveCamera(32, 1, 0.05, 50);
     this.cam = { yaw: 0.6, pitch: 0.24, dist: 3, auto: 1, idleAt: 0, drag: null, dir: 1 };
@@ -110,7 +112,20 @@ class RigScene {
     this.leds = pc.leds;                               // part -> [{mesh, r: [first, count], line, lr}] in LED order
     this.spinners = pc.spinners;
     this.target = pc.target;
-    K.addStudio(sc, style);
+    const studio = K.addStudio(sc, style, floor);
+    // a shiny desk shows the PC reflected in it: the same PC turned upside down under the see-through desk top.
+    // It shares the real PC's shapes, so its lights change with the real ones; its fans are added to the spinners.
+    this.mirrorSpin = [];
+    this.hasMirror = studio.reflect > 0 && !!pc.world;
+    if (this.hasMirror) {
+      const mirror = pc.world.clone();
+      mirror.scale.set(pc.world.scale.x, -pc.world.scale.y, pc.world.scale.z);
+      mirror.position.y = -pc.world.position.y;
+      sc.add(mirror);
+      mirror.traverse(o => { if (o.userData && o.userData.part && o.isGroup) this.mirrorSpin.push(o); });
+    }
+    sc.updateMatrixWorld(true);
+    this.addGlow(sc);
     this.scene = sc;
     this.baseDist = pc.dist;
     this.homeDist = this.cam.dist = pc.dist;
@@ -118,6 +133,42 @@ class RigScene {
     // laptops swing round the front; towers round the front and glass side
     this.swing = this.laptop ? { mid: 0, lim: 0.95 } : { mid: 0.6, lim: 0.45 };
     this.cam.yaw = this.swing.mid;
+  }
+
+  /* 3.17.4: every light gets a soft glow around it (and its reflection in the desk), and each lit part throws
+     its colour onto the desk and the case with a small coloured light - that's the "reflections off the RGB". */
+  addGlow(sc) {
+    const T = this.T, K = Rig3D.kit;
+    this.glows = [];
+    const centre = (e) => {
+      const p = e.mesh.geometry.attributes.position, v = new T.Vector3(), c = new T.Vector3(), box = new T.Box3();
+      for (let i = e.r[0]; i < e.r[0] + e.r[1]; i++) { v.fromBufferAttribute(p, i).applyMatrix4(e.mesh.matrixWorld); c.add(v); box.expandByPoint(v); }
+      c.divideScalar(Math.max(1, e.r[1]));
+      return { c, size: box.getSize(new T.Vector3()).length() };
+    };
+    const all = [];
+    for (const [part, list] of Object.entries(this.leds)) list.forEach((e, i) => all.push({ part, i, e }));
+    const step = Math.max(1, Math.ceil(all.length / 36));          // at most ~36 glows, so it stays light on the graphics card
+    for (let k = 0; k < all.length; k += step) {
+      const { part, i, e } = all[k], { c, size } = centre(e);
+      const mk = (y, op) => {
+        const sp = new T.Sprite(new T.SpriteMaterial({ map: K.SOFT, color: 0x000000, transparent: true, blending: T.AdditiveBlending, depthWrite: false, opacity: op, fog: false }));
+        sp.position.set(c.x, y, c.z); sp.scale.setScalar(Math.min(.26, Math.max(.07, size * 1.35))); sp.renderOrder = 4; sc.add(sp);
+        return sp;
+      };
+      this.glows.push({ part, i, sprites: [mk(c.y, .5), ...(this.hasMirror ? [mk(-c.y, .22)] : [])] });
+    }
+    // one coloured light per lit part group (fans, graphics card, cooler, strip/RAM), placed at its middle
+    this.rgbLights = [];
+    const groups = { fans: ["fans"], gpu: ["gpu"], cooler: ["cooler"], inside: ["strip", "ram", "board"] };
+    for (const [g, parts] of Object.entries(groups)) {
+      const es = parts.flatMap(p => (this.leds[p] || []).map(e => centre(e).c));
+      if (!es.length) continue;
+      const mid = es.reduce((a, v) => a.add(v), new T.Vector3()).divideScalar(es.length);
+      const L = new T.PointLight(0x000000, 0, 1.4, 2);
+      L.position.copy(mid); sc.add(L);
+      this.rgbLights.push({ parts, light: L });
+    }
   }
 
   // ------------------------------------------------------------------ lighting: copies the real lights, always
@@ -142,9 +193,25 @@ class RigScene {
     const idle = new T.Color(st0.edges ? st0.edges.idle : 0x2a2f3a), sum = [0, 0, 0], col = new T.Color();
     let n = 0;
     const dirty = new Set();
+    // 3.17.4: colours glide to their next value instead of jumping (smoother flow, even between live updates)
+    const now = performance.now(), dt = Math.min(.2, (now - (this.lastPaint || now)) / 1000);
+    this.lastPaint = now;
+    const glide = 1 - Math.exp(-dt * 14);
+    this.smooth ||= {};
+    this.partCols = {};
     for (const [part, list] of Object.entries(this.leds)) {
       const lit = parts[part] || (part === "cooler" && parts.fans && this.model.cooler.type === "aio");
-      const cols = lit ? frame(part, list.length) : null;
+      const want = lit ? frame(part, list.length) : null;
+      let cols = null;
+      if (want && want.length) {
+        const prev = this.smooth[part];
+        cols = want.map((w, i) => {
+          const p = prev && prev[i];
+          return p ? [p[0] + (w[0] - p[0]) * glide, p[1] + (w[1] - p[1]) * glide, p[2] + (w[2] - p[2]) * glide] : w.slice(0, 3);
+        });
+        this.smooth[part] = cols;
+      } else this.smooth[part] = null;
+      this.partCols[part] = cols;
       list.forEach((e, i) => {
         const c = cols ? cols[i] || cols[cols.length - 1] : null;
         if (c) { col.setRGB(c[0] / 255, c[1] / 255, c[2] / 255); col.copy(st0.tint(col)); sum[0] += c[0]; sum[1] += c[1]; sum[2] += c[2]; n++; }
@@ -160,6 +227,18 @@ class RigScene {
       });
     }
     dirty.forEach(a => { a.needsUpdate = true; });
+    // glows and the coloured light thrown onto the desk follow the same colours
+    for (const g of this.glows || []) {
+      const cols = this.partCols[g.part], c = cols ? cols[g.i] || cols[cols.length - 1] : null;
+      for (const sp of g.sprites) { if (c) sp.material.color.setRGB(c[0] / 255, c[1] / 255, c[2] / 255); else sp.material.color.setRGB(0, 0, 0); }
+    }
+    for (const r of this.rgbLights || []) {
+      const cs = r.parts.flatMap(p => this.partCols[p] || []);
+      if (!cs.length) { r.light.intensity = 0; continue; }
+      const a = cs.reduce((s, c) => [s[0] + c[0], s[1] + c[1], s[2] + c[2]], [0, 0, 0]).map(v => v / cs.length / 255);
+      r.light.color.setRGB(a[0], a[1], a[2]);
+      r.light.intensity = .45 * Math.max(a[0], a[1], a[2]);
+    }
     this.colours = n ? sum.map(v => v / n) : [];
     // keyboard, speakers and mouse: one smooth bar each, same effect, same moment
     for (const row of this.extraRows) {
@@ -236,7 +315,7 @@ class RigScene {
     if (!this.shouldRun()) { this.paused = true; return; }        // nothing scheduled until something changes
     this.paused = false;
     this.raf = requestAnimationFrame((n) => this.tick(n));
-    if (now - this.last < 32) return;                              // ~30 fps
+    if (now - this.last < 15) return;                              // up to ~60 fps for a smooth flow (2D if the PC can't keep up)
     const dt = Math.min(0.1, (now - (this.last || now)) / 1000);
     this.last = now;
     const t0 = performance.now();
@@ -245,6 +324,7 @@ class RigScene {
     if (!reduceMotion()) {
       for (const k of Object.keys(this.spin)) this.spin[k] += (this.spinWant[k] - this.spin[k]) * Math.min(1, dt * 2);
       for (const s of this.spinners) s.rotation.z += dt * (this.spin[s.userData.part] ?? this.spin.fans);
+      for (const s of this.mirrorSpin || []) s.rotation.z += dt * (this.spin[s.userData.part] ?? this.spin.fans);
     }
     this.paint(reduceMotion() ? 0 : t);
     this.renderer.render(this.scene, this.camera);

@@ -159,7 +159,7 @@ def test_3d_falls_back_to_2d():
 def test_3d_preview_stops_when_not_needed_and_caps_fps():
     s = (JS / "rig3d.js").read_text(encoding="utf-8")
     assert "document.hidden" in s and "this.onScreen !== false" in s and "!this.game" in s and "isConnected" in s
-    assert "now - this.last < 32" in s                                       # ≈30 fps cap
+    assert "now - this.last < 15" in s                                       # ≈60 fps cap (3.17.4: smoother flow)
     assert "game_fullscreen" in s and "onSlow" in s and 'powerPreference: "low-power"' in s
     assert "GLTFLoader" not in s and ".glb" not in s and ".gltf" not in s    # everything is built in code
 

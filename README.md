@@ -1,8 +1,8 @@
 # RigLab
 
-**[⬇ Download RigLab 3.17.3 for Windows](https://github.com/edenmichaels/riglab/releases/latest)**
+**[⬇ Download RigLab 3.17.4 for Windows](https://github.com/edenmichaels/riglab/releases/latest)**
 
-Click the link above, then under **Assets** click **RigLab-Setup-3.17.3.exe**. Run it to install RigLab.
+Click the link above, then under **Assets** click **RigLab-Setup-3.17.4.exe**. Run it to install RigLab.
 You don't need anything else from this page. The rest is RigLab's source code.
 
 RigLab shows how healthy your PC is, controls fans and RGB lighting, runs speed tests, adds an in-game

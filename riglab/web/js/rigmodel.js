@@ -151,8 +151,9 @@
     ["blueprint", "Blueprint", "White lines on blue paper, like a design drawing."],
     ["chrome", "Chrome & glass", "Shiny metal with reflections, like a showpiece."],
   ];
-  const FLOORS = [["theme", "Theme colour"], ["oak", "Light oak"], ["walnut", "Walnut"], ["black", "Black"],
-    ["white", "White"], ["grey", "Grey"], ["navy", "Navy"]];
+  // 3.17.4: what the PC stands on is a desk (saved as rig_floor; older floor choices fall back to Smoked glass)
+  const FLOORS = [["glass", "Smoked glass"], ["carbon", "Carbon fibre"], ["grid", "Neon grid"], ["black", "Gloss black"],
+    ["marble", "White marble"], ["walnut", "Walnut"], ["oak", "Light oak"]];
   // every choice also has "auto" = use what RigLab detected
   const BUILD_OPTIONS = {
     case: ["Case", [["full", "Full tower"], ["atx", "ATX mid-tower"], ["matx", "Micro-ATX"], ["itx", "Mini-ITX"], ["open", "Open test bench"]]],
@@ -162,7 +163,7 @@
     gpu: ["Graphics card", [["high", "Big (3 fans)"], ["mid", "Medium (2 fans)"], ["entry", "Small (1 fan)"], ["none", "None"]]],
   };
   const lookId = (v) => LOOKS.some(l => l[0] === v) ? v : "neon";
-  const floorId = (v) => FLOORS.some(f => f[0] === v) ? v : "theme";
+  const floorId = (v) => FLOORS.some(f => f[0] === v) ? v : "glass";
   /* keep only known choices (anything else, or a missing setting, means "auto") */
   function cleanBuild(b) {
     const out = {};
