@@ -42,6 +42,7 @@ CLOCK_SLACK = DAY            # how far the PC clock may go backwards before we s
 PUBLIC_KEYS: list[str] = ["fueIVy+4A4oNiC5u/qdMeNckC1dSk64nlZM71Ybh7Xk="]
 
 PLAN_FREE, PLAN_TRIAL, PLAN_SUB, PLAN_LIFETIME = "free", "trial", "subscription", "lifetime"
+PLAN_DEVELOPER = "developer"           # Eden's own builds (config.EDITION = "developer"): everything unlocked
 
 # ----------------------------------------------------------------------------- features
 # The Free / Pro split lives in ONE file: riglab/tiers.json (plain JSON, so it's easy to read and change).
@@ -192,6 +193,17 @@ class Entitlements:
                 "pro": self.plan != PLAN_FREE, "locked": sorted(PRO - self.features)}
 
 
+def edition() -> str:
+    """'developer' (Eden's own builds: everything unlocked) or 'public' (the Free / Pro release). See config.EDITION."""
+    from .config import EDITION
+    return EDITION if EDITION in ("developer", "public") else "public"
+
+
+def developer() -> Entitlements:
+    return Entitlements(PLAN_DEVELOPER, "active", ALWAYS_FREE | FREE | PRO,
+                        message="Developer edition - everything is unlocked and there's nothing to buy")
+
+
 def _free(status="free", message="", **kw) -> Entitlements:
     return Entitlements(status=status, message=message, **kw)
 
@@ -283,6 +295,8 @@ class LicenseStore:
         self._write(d)
 
     def entitlements(self, *, now: float | None = None, **kw) -> Entitlements:
+        if edition() == "developer":
+            return developer()
         d = self._read()
         now = time.time() if now is None else now
         ent = evaluate(d.get("token"), now=now, last_seen=d.get("last_seen"), **kw)

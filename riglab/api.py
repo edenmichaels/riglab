@@ -1709,7 +1709,12 @@ class Api(AssistantApiPart, AssistantChatPart):
         key = m.get("key") or ""
         e.update({"key_hint": ("…" + key[-4:]) if key else "", "machine": lic.machine_name(),
                   "online": bool(licclient.SERVER), "tiers": lic.TIERS, "grace_days": lic.GRACE_DAYS,
-                  "last_check": m.get("last_check")})
+                  "last_check": m.get("last_check"), "edition": lic.edition()})
+        if e["edition"] == "developer":       # so Eden can give his PCs developer access to RigLab Assistant too
+            try:
+                e["machine_id"] = lic.machine_id()
+            except Exception:  # noqa: BLE001
+                e["machine_id"] = ""
         return e
 
     def _lic_call(self, fn, *a, done=""):

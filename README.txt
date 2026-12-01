@@ -1,5 +1,11 @@
-RigLab 3.15.0
+RigLab 3.17.1
 =============
+
+NEW IN 3.17.1
+  - Home: click "Customise" on the 3D picture of your PC to pick the look, the floor and your PC's parts.
+    The picture changes straight away.
+  - If RigLab shows the flat 2D picture instead, it says why. Click "Show 3D anyway" to try 3D.
+  - This is a developer build: everything is switched on and there's nothing to buy.
 
 NEW IN 3.17.0
   RigLab Assistant - an AI helper that understands your PC

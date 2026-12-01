@@ -1,7 +1,7 @@
 # One-click setup of the RigLab server on Cloudflare (licences + RigLab Assistant). Safe to run again.
 # Actions → Set up server → Run workflow. See docs/ai/SETUP-FOR-EDEN.md.
 # Uses these repository secrets: CLOUDFLARE_API_TOKEN (required), and if you've added them: ANTHROPIC_API_KEY,
-# ALERT_EMAIL, STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, RESEND_API_KEY.
+# ALERT_EMAIL, STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, RESEND_API_KEY, DEVELOPER_MACHINES.
 name: Set up server
 
 on:
@@ -46,11 +46,12 @@ jobs:
           STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
           STRIPE_WEBHOOK_SECRET: ${{ secrets.STRIPE_WEBHOOK_SECRET }}
           RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          DEVELOPER_MACHINES: ${{ secrets.DEVELOPER_MACHINES }}
         run: |
           put() { printf '%s' "$2" | npx --yes wrangler@4 secret put "$1" > /dev/null && echo "saved $1"; }
           if [ -f "$RUNNER_TEMP/license_private" ]; then put LICENSE_SIGNING_KEY "$(cat "$RUNNER_TEMP/license_private")"; rm -f "$RUNNER_TEMP/license_private"; fi
           if [ -f "$RUNNER_TEMP/license_public" ]; then put LICENSE_PUBLIC_KEY "$(cat "$RUNNER_TEMP/license_public")"; fi
-          for n in ANTHROPIC_API_KEY ALERT_EMAIL STRIPE_SECRET_KEY STRIPE_WEBHOOK_SECRET RESEND_API_KEY; do
+          for n in ANTHROPIC_API_KEY ALERT_EMAIL STRIPE_SECRET_KEY STRIPE_WEBHOOK_SECRET RESEND_API_KEY DEVELOPER_MACHINES; do
             v="${!n}"; if [ -n "$v" ]; then put "$n" "$v"; else echo "skipped $n (no GitHub secret yet)"; fi
           done
       - name: Save the server address and public key in the code

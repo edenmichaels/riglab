@@ -281,5 +281,46 @@ function rigLookSettings(ui, redraw) {
       h("div.rig-parts", ["case", "cooler", ...(((build.cooler || "") === "air" || (!build.cooler && !RigLookDetected.aio)) ? ["fanpos"] : []), "fans", "gpu"].map(part),
         Object.keys(build).length ? h("button.btn.sm.ghost", { onclick: () => save("rig_build", {}) }, "Use what RigLab detected for everything") : null)));
 }
+/* 3.17.1: the same choices in a side panel opened from the 3D picture on Home ("Customise"), so the PC changes
+   right in front of you. Not a modal: Home stays live behind it. Escape or the X closes it. */
+const RigEditor = {
+  el: null,
+  open(onChange) {
+    this.close();
+    const ui = () => (App.info.ui ||= {});
+    const body = h("div.rig-edit-body");
+    const draw = () => {
+      if (!this.el) return;
+      const mode = HomeLogic.migratePreview(ui().rig_preview);
+      body.replaceChildren(
+        h("div.opt.col", h("div", h("div.t", "Picture on Home"), h("div.d", "3D: your PC in 3D. 2D: a flat drawing. Off: no picture.")),
+          h("div.seg", ["3d", "2d", "off"].map(v => h("button" + (mode === v ? ".on" : ""),
+            { "aria-pressed": mode === v, onclick: async () => { ui().rig_preview = v; await App.api.ui_set({ rig_preview: v }); draw(); onChange && onChange(); } },
+            { "3d": "3D", "2d": "2D", off: "Off" }[v])))),
+        mode === "3d" && LightPreview.mode === "2d" && LightPreview.why ? h("div.banner.warn.small", { style: { display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" } },
+          h("span", LightPreview.why, " Your choices below are still saved."),
+          !/didn't load|can't show/.test(LightPreview.why) ? h("button.btn.sm.primary", { onclick: async () => { Rig3D.force(true); LightPreview.tooSlow = false; onChange && await onChange(); draw(); } }, "Show 3D anyway") : null) : null,
+        mode === "3d" && Rig3D.forced() ? h("div.small.muted", "3D is forced on for this PC. ",
+          h("button.linkbtn", { onclick: async () => { Rig3D.force(false); onChange && await onChange(); draw(); } }, "Let RigLab decide again")) : null,
+        mode === "3d" ? rigLookSettings(ui, () => { draw(); onChange && onChange(); })
+          : h("div.small.muted", "Pick 3D to choose a look, a floor and your PC's parts."));
+    };
+    this.key = (e) => { if (e.key === "Escape") this.close(); };
+    document.addEventListener("keydown", this.key);
+    this.el = h("aside.rig-edit", { role: "dialog", "aria-label": "Customise your 3D PC" },
+      h("div.rig-edit-head", icon("palette"), h("b", "Customise your 3D PC"),
+        h("button.ibtn", { title: "Close", "aria-label": "Close", onclick: () => this.close(), style: { marginLeft: "auto" } }, icon("close"))),
+      h("div.small.muted", "Changes show straight away and are saved. Undo works too."),
+      body);
+    document.body.append(this.el);
+    draw();
+    this.el.querySelector(".ibtn").focus();
+  },
+  close() {
+    if (this.key) document.removeEventListener("keydown", this.key);
+    this.key = null;
+    if (this.el) { this.el.remove(); this.el = null; }
+  },
+};
 /* whether the detected PC has a liquid cooler (so "Cooler fan" only shows for air towers); filled in once */
 const RigLookDetected = { aio: false, laptop: false, loaded: 0 };

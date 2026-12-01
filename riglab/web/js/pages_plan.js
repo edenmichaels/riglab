@@ -8,7 +8,7 @@ const Plan = {
   async load() { try { Plan.st = await App.api.license_status(); } catch { Plan.st = null; } return Plan.st; },
   word(st) {
     if (!st) return "Free";
-    return { unlocked: "Everything unlocked (test build)", lifetime: "Lifetime", subscription: "Pro", trial: "Pro trial" }[st.plan] || "Free";
+    return { developer: "Developer edition - everything unlocked", unlocked: "Everything unlocked (test build)", lifetime: "Lifetime", subscription: "Pro", trial: "Pro trial" }[st.plan] || "Free";
   },
   T() { return (Plan.st && Plan.st.tiers) || window.DEMO_TIERS; },
 };
@@ -66,6 +66,7 @@ App.pages.plan = {
   },
   draw() {
     const st = Plan.st || {}, T = Plan.T(), P = T.prices_aud, pro = !!st.pro;
+    if (st.plan === "developer") return this.drawDeveloper(st);
     const field = (ph, id, type = "text") => h("input.inp", { placeholder: ph, type, "aria-label": ph, id: "plan-" + id, autocomplete: type === "email" ? "email" : "off" });
     const val = (id) => (this.el.querySelector("#plan-" + id) || {}).value || "";
     const list = (o) => h("ul.plan-list", Object.values(o).map(t => h("li", icon("check"), t)));
@@ -103,6 +104,20 @@ App.pages.plan = {
     const devs = st.key_hint ? h("div.card.mt", cardHead("PCs using this licence", "monitor"), this.devBox = h("div.small.muted", "Loading…")) : null;
     this.box.replaceChildren(status, plans, key, trial || "", restore, devs || "");
     if (devs) this.loadDevices();
+  },
+  /* Eden's own builds (config.EDITION = "developer"): no plans, nothing to buy, everything unlocked */
+  drawDeveloper(st) {
+    const id = st.machine_id || "";
+    this.box.replaceChildren(
+      h("div.card", cardHead("Your plan", "shield"),
+        h("div.row.wrap", { style: { gap: "10px", alignItems: "center" } }, h("span.pill.good", Plan.word(st))),
+        h("div.small.muted.mt", "This is a developer build. Every feature is switched on, there are no limits and nothing to buy. Plans and licences only appear in the public release.")),
+      h("div.card.mt", cardHead("RigLab Assistant on this PC", "sparkle"),
+        h("div.small", "To give this PC developer chats with RigLab Assistant (no monthly limit), add its ID to the GitHub secret ", h("b.mono", "DEVELOPER_MACHINES"),
+          " and run Set up server. More than one PC? Put their IDs in the same secret, separated by commas."),
+        id ? h("div.row.wrap.mt", { style: { gap: "8px", alignItems: "center" } }, h("code.mono", { style: { wordBreak: "break-all" } }, id),
+          h("button.btn.sm", { onclick: async () => { try { await navigator.clipboard.writeText(id); toast("Copied this PC's ID"); } catch { toast("Couldn't copy - select the ID and press Ctrl+C", true); } } }, icon("copy"), "Copy"))
+          : h("div.small.muted.mt", "Couldn't read this PC's ID.")));
   },
   async loadDevices() {
     const r = await App.api.license_devices();
