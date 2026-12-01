@@ -86,7 +86,8 @@ def main():
     # 2. the database
     dbs = cf("GET", f"/accounts/{acc_id}/d1/database?name={db_name}", token)
     if not dbs.get("success"):
-        fail("Couldn't look at your databases - the token needs the D1: Edit permission.")
+        fail(f"Couldn't look at your databases (Cloudflare said: {dbs.get('errors')}). The token needs the "
+             "D1: Edit permission - edit the token in Cloudflare (My Profile → API Tokens → ... → Edit), add it, save.")
     db = next((d for d in dbs.get("result") or [] if d.get("name") == db_name), None)
     if not db:
         made = cf("POST", f"/accounts/{acc_id}/d1/database", token, {"name": db_name})

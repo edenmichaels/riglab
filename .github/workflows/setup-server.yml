@@ -60,7 +60,7 @@ jobs:
           git add server/wrangler.toml riglab/core/license.py riglab/core/licclient.py
           if git diff --cached --quiet; then echo "nothing new to save"; else
             git commit -m "Server set up: Cloudflare account and database ids, server address, licence public key"
-            git push
+            git pull --rebase -q && git push
           fi
       - name: Summary
         run: |
