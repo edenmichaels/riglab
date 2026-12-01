@@ -50,7 +50,7 @@ class App:
         self.light = LightingEngine(cfg, self.hub)
         self.fans = FanCurveEngine(self.hub, cfg)
         self.fans.enabled = bool(cfg["fan_curves"])          # resume saved curves
-        self.alerts = Alerts(self.hub, cfg, self.notify)
+        self.alerts = Alerts(self.hub, cfg, self.alert_notify)
         self.csv_logger = CsvLogger(self.hub, cfg)
         self.api = Api(self)
         self.window = None
@@ -316,6 +316,14 @@ class App:
             pystray.MenuItem("Quit", lambda: self.quit()))
         self.tray = pystray.Icon("RigLab", img, APP_NAME, menu)
         self.tray.run_detached()
+
+    def alert_notify(self, title: str, msg: str):
+        """Too-hot alerts. With proactive help switched on (off by default) they offer RigLab Assistant too."""
+        a = self.config.data.get("assistant") or {}
+        if a.get("proactive") and a.get("enabled", True) and getattr(self, "api", None) is not None:
+            self.api._proactive = {"title": title, "text": msg, "time": __import__("time").time()}
+            msg = msg + " Want RigLab Assistant to take a look? Open RigLab." if a.get("consent") else msg
+        self.notify(title, msg)
 
     def notify(self, title: str, msg: str):
         if self.tray:

@@ -25,6 +25,11 @@ from .core import fx, gpuresults, gpusetup, gputune, ledmap, overlay, presentmon
 from .core.lighting import ORDERS
 from .core.rgb import CORSAIR_LED_COUNTS, EFFECTS
 from .core.stress import StressTest
+from .assistant.api_part import AssistantApiPart, AssistantChatPart
+from .assistant.history import History
+from .assistant.session import Assistant
+from .tools.catalog import REGISTRY
+from .tools.registry import guard_api
 
 log = logging.getLogger(__name__)
 
@@ -33,7 +38,7 @@ def _r(x, nd=1):
     return None if x is None else round(float(x), nd)
 
 
-class Api:
+class Api(AssistantApiPart, AssistantChatPart):
     def __init__(self, app):
         self._app = app
         self._hub = app.hub
@@ -62,6 +67,12 @@ class Api:
         self._lic = licclient.Client()
         from .core import updates
         self._upd = updates.Updater(self._cfg.data.setdefault("updates", {}))
+        # 3.17: the last 30 minutes of key readings, RigLab Assistant, and one tool registry for buttons and the AI
+        self._hist = History()
+        self._hist.attach(self._hub)
+        self._assistant = Assistant(self, self._cfg)
+        self._proactive = None
+        guard_api(self, REGISTRY)
 
     # ------------------------------------------------------------------ general
     def info(self):
@@ -1109,7 +1120,12 @@ class Api:
                     "disk_free_pct": extra.get("disk_free_pct"), "disk_free": extra.get("disk_free"),
                     "fans": "none" if not fans else "good" if any(f.value > 0 for f in fans) else "warn",
                     "crashes": crash, "drives": drives}
-        return health.quick_items(readings, explain.lights(self._cfg.data.get("alerts")))
+        items = health.quick_items(readings, explain.lights(self._cfg.data.get("alerts")))
+        try:                                     # 3.17: the offline rules (riglab/health/rules.yaml) add their own cards
+            items += self.health_rule_items()
+        except Exception:  # noqa: BLE001
+            log.exception("health rules")
+        return items
 
     def health_start(self, kind="quick"):
         """Start a quick or full check in the background. The screen polls health_status() for progress."""
