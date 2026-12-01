@@ -1,5 +1,9 @@
-RigLab 3.17.2
+RigLab 3.17.3
 =============
+
+NEW IN 3.17.3
+  - If a lighting controller (like a Corsair Lighting Node Pro) is plugged in but has stopped answering,
+    RigLab now tells you how to wake it up: shut down, switch the power supply off for 30 seconds, turn back on.
 
 NEW IN 3.17.2
   - The 3D PC on Home now stands in a white studio with a light shining down on it, whatever look you pick.

@@ -38,6 +38,11 @@ def _first_screen():
         return None
 
 
+def _usb_lighting():
+    from .core.lightreport import usb_lighting_devices
+    return usb_lighting_devices()
+
+
 class App:
     def __init__(self):
         self.config = cfg = Config()
@@ -74,7 +79,7 @@ class App:
         self.events = EventLog()
         self.lightwatch = LightWatch(self.light, save=cfg.save, events=self.events, notes=self.api.startup_notes_list,
                                      enabled=lambda: bool(self.config["openrgb"].get("autostart", True)),
-                                     quitting=lambda: self._quitting)
+                                     quitting=lambda: self._quitting, usb=_usb_lighting)
         self.devwatch = None
         self.gpu_win = None
         self.gpu_params = {"mode": "bench", "seconds": 30}

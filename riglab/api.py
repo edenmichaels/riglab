@@ -1689,8 +1689,11 @@ class Api(AssistantApiPart, AssistantChatPart):
             last = (w.last if w is not None else None) or {}
             missing = last.get("missing") or [n for n in lightwatch.expected(self._light.L) if n not in (self._light.keys or [])]
             blocked = last.get("blocked") or lightwatch.blockers(missing, lightwatch.running_processes())
-            return lightreport.text(st, missing=missing, blocked=blocked, usb=lightreport.usb_lighting_devices(),
-                                    log_tail=self._light.host.log_tail(25))
+            usb = lightreport.usb_lighting_devices()
+            host = self._light.host
+            found = host.log_find(lightreport.search_words(missing, usb)) if missing else None
+            return lightreport.text(st, missing=missing, blocked=blocked, usb=usb, log_tail=host.log_tail(25),
+                                    found_lines=found, stuck=lightwatch.stuck_devices(missing, usb) if not blocked else [])
         except Exception as e:  # noqa: BLE001
             return ["", f"Lighting: couldn't read ({e})"]
 

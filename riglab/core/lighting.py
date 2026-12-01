@@ -256,6 +256,21 @@ class ManagedOpenRGB:
         except Exception:  # noqa: BLE001
             pass
 
+    def log_find(self, words: list[str], n: int = 40) -> list[str]:
+        """Every line of the lighting service's logs that mentions one of words (e.g. "1b1c", "lighting node"),
+        so a device that went missing during detection can be traced. Last n lines."""
+        ws = [w.lower() for w in words if w]
+        out = []
+        files = [self.config_dir / "riglab_openrgb_console.log",
+                 *sorted((self.config_dir / "logs").glob("*.log"), key=os.path.getmtime)[-1:]]
+        for f in files:
+            if not f.exists() or not ws:
+                continue
+            for line in f.read_text(encoding="utf-8", errors="replace").splitlines():
+                if any(w in line.lower() for w in ws):
+                    out.append(line.strip())
+        return out[-n:]
+
     def log_tail(self, n: int = 30) -> list[str]:
         out = []
         for f in [self.config_dir / "riglab_openrgb_console.log",
