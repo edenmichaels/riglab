@@ -1,8 +1,9 @@
-// RigLab licence server - one Cloudflare Worker + one D1 database. See server/README.md.
+// RigLab licence server + RigLab Assistant pass-through - one Cloudflare Worker + one D1 database. See server/README.md.
 // Secrets (set with `npx wrangler secret put NAME`, never in this repo or the app):
 //   STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, LICENSE_SIGNING_KEY, RESEND_API_KEY (optional, for emails)
 // Settings (wrangler.toml [vars]): PRICE_PRO_MONTH, PRICE_PRO_YEAR, PRICE_LIFETIME, DEVICE_LIMIT, TRIAL_DAYS,
 //   FROM_EMAIL, SITE_URL
+import { messages as assistantMessages, quota as assistantQuota } from "./assistant.js";
 import { DAY, importSigningKey, makeKey, normKey, signToken, tokenPayload, validEmail, verifyStripe } from "./lib.js";
 
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json" } });
@@ -111,8 +112,16 @@ async function webhook(req, env) {
 }
 
 export default {
-  async fetch(req, env) {
+  async fetch(req, env, ctx) {
     const url = new URL(req.url);
+    if (url.pathname === "/v1/assistant/quota") return assistantQuota(req, env).catch(() => err("Couldn't check your allowance.", 500));
+    if (url.pathname === "/v1/assistant/messages" && req.method === "POST") {
+      try { return await assistantMessages(req, env, ctx); } catch (e) {
+        console.log("assistant error", e?.message);
+        return new Response(JSON.stringify({ error: "RigLab Assistant hit a problem on the server. Please try again in a minute.", code: "server" }),
+          { status: 500, headers: { "Content-Type": "application/json" } });
+      }
+    }
     if (req.method !== "POST") return url.pathname === "/" ? new Response("RigLab licence server") : err("not found", 404);
     if (url.pathname === "/v1/stripe-webhook") return webhook(req, env);
     let b;

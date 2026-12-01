@@ -1,1 +1,1 @@
-{"name":"riglab-licences","private":true,"type":"module","scripts":{"test":"node --test test/","deploy":"wrangler deploy"},"devDependencies":{"wrangler":"^4"}}
+{"name":"riglab-licences","private":true,"type":"module","scripts":{"test":"node --test test/*.mjs","deploy":"wrangler deploy"},"devDependencies":{"wrangler":"^4"}}

@@ -1,4 +1,4 @@
-# Cloudflare Worker for RigLab licences. Free plan is enough to start (100,000 requests a day).
+# Cloudflare Worker for RigLab licences and RigLab Assistant. Free plan is enough to start (100,000 requests a day).
 name = "riglab-licences"
 main = "src/index.js"
 compatibility_date = "2026-11-01"
@@ -17,3 +17,28 @@ DEVICE_LIMIT = "3"
 TRIAL_DAYS = "14"
 FROM_EMAIL = "RigLab <licences@your-domain.com>"
 SITE_URL = "https://your-domain.com"
+
+# ---------------- RigLab Assistant (see docs/ai/SETUP-FOR-EDEN.md). Change these and deploy - no app update needed.
+ASSISTANT_ENABLED = "true"
+MODEL_FAST = "claude-haiku-5-5"          # normal chats (check docs.claude.com for current models)
+MODEL_DEEP = "claude-sonnet-5-5"         # crashes, many problems at once, long investigations, "Dig deeper"
+FREE_CONVERSATIONS = "5"                 # chats per month on the free plan
+PRO_CONVERSATIONS = "300"                # Pro: generous
+LIFETIME_CONVERSATIONS = "150"           # Lifetime: same features, fair-use monthly cap
+MAX_CALLS_PER_CONVERSATION = "60"
+MAX_OUTPUT_TOKENS = "1200"
+RATE_PER_MINUTE_LICENCE = "20"
+RATE_PER_MINUTE_IP = "60"
+MONTHLY_SPEND_CAP_USD = "50"             # the whole service stops new chats at this (emails at 50%, 80% and 100%)
+ALERT_EMAIL = "you@your-domain.com"
+# Prices in USD per million tokens (from docs.claude.com pricing - update if Anthropic changes them)
+PRICE_FAST_IN = "0.10"
+PRICE_FAST_OUT = "0.50"
+PRICE_FAST_CACHE_WRITE = "0.125"
+PRICE_FAST_CACHE_READ = "0.01"
+PRICE_DEEP_IN = "2"
+PRICE_DEEP_OUT = "10"
+PRICE_DEEP_CACHE_WRITE = "2.5"
+PRICE_DEEP_CACHE_READ = "0.2"
+# The PUBLIC half of the licence signing key (tools/gen_license_keypair.py prints it). Safe to publish.
+LICENSE_PUBLIC_KEY = "PASTE-THE-PUBLIC-KEY"
