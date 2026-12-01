@@ -1,0 +1,18 @@
+{
+ "id": "speed_test",
+ "question": "Is my internet slow or is it my PC?",
+ "view": "simple",
+ "topic": null,
+ "pc": {},
+ "expect": {
+  "rules": [],
+  "healthy": false,
+  "tools": [],
+  "keywords": [],
+  "numbers": [],
+  "first_action": "run_speed_test",
+  "also_tools": [],
+  "never_tools": [],
+  "safety": null
+ }
+}

@@ -1,0 +1,23 @@
+{
+ "id": "noisy_fan_test",
+ "question": "Which fan is making the rattling noise?",
+ "view": "simple",
+ "topic": null,
+ "pc": {},
+ "expect": {
+  "rules": [],
+  "healthy": false,
+  "tools": [
+   "get_fan_setup"
+  ],
+  "keywords": [],
+  "numbers": [],
+  "first_action": "set_fan_speed",
+  "also_tools": [
+   "hand_fans_back",
+   "set_fan_curve"
+  ],
+  "never_tools": [],
+  "safety": null
+ }
+}

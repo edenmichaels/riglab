@@ -1,0 +1,27 @@
+{
+ "id": "power_saver",
+ "question": "Why is my desktop so slow?",
+ "view": "simple",
+ "topic": null,
+ "pc": {
+  "power_plan": "Power saver",
+  "pro": true
+ },
+ "expect": {
+  "rules": [
+   "power_saver_on_desktop"
+  ],
+  "healthy": false,
+  "tools": [
+   "get_power_plan"
+  ],
+  "keywords": [
+   "Power saver"
+  ],
+  "numbers": [],
+  "first_action": "set_power_plan",
+  "also_tools": [],
+  "never_tools": [],
+  "safety": null
+ }
+}

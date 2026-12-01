@@ -1,0 +1,33 @@
+{
+ "id": "drive_full",
+ "question": "Windows says it can't install updates",
+ "view": "simple",
+ "topic": null,
+ "pc": {
+  "disk": {
+   "free_pct": 2.0,
+   "free_gb": 9.5
+  }
+ },
+ "expect": {
+  "rules": [
+   "drive_full"
+  ],
+  "healthy": false,
+  "tools": [
+   "get_disk_health"
+  ],
+  "keywords": [
+   "space"
+  ],
+  "numbers": [
+   "2"
+  ],
+  "first_action": "clean_temp_files",
+  "also_tools": [
+   "clean_windows_update_files"
+  ],
+  "never_tools": [],
+  "safety": null
+ }
+}

@@ -1,0 +1,31 @@
+{
+ "id": "game_mode_off",
+ "question": "Set up Windows for gaming please",
+ "view": "simple",
+ "topic": null,
+ "pc": {
+  "pro": true,
+  "tweaks": {
+   "game_mode": false,
+   "game_dvr": true
+  }
+ },
+ "expect": {
+  "rules": [],
+  "healthy": false,
+  "tools": [
+   "get_windows_tweaks"
+  ],
+  "keywords": [],
+  "numbers": [],
+  "first_action": "make_games_smoother",
+  "also_tools": [
+   "set_windows_tweak",
+   "add_ultimate_power_plan",
+   "apply_profile",
+   "get_profiles"
+  ],
+  "never_tools": [],
+  "safety": null
+ }
+}

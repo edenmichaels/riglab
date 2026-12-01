@@ -29,3 +29,7 @@ jobs:
         shell: bash
         run: |
           if [ -d tests ]; then pytest -q; else echo "no tests yet"; fi
+      - name: Server tests (licences + RigLab Assistant pass-through)
+        shell: bash
+        working-directory: server
+        run: node --test test/*.mjs

@@ -1,0 +1,27 @@
+{
+ "id": "no_restore_point",
+ "question": "Can you make my PC safer before I try overclocking?",
+ "view": "simple",
+ "topic": null,
+ "pc": {
+  "restore": {
+   "enabled": true,
+   "days_since_last": 75
+  }
+ },
+ "expect": {
+  "rules": [
+   "no_recent_restore_point"
+  ],
+  "healthy": false,
+  "tools": [
+   "get_restore_points"
+  ],
+  "keywords": [],
+  "numbers": [],
+  "first_action": "create_restore_point",
+  "also_tools": [],
+  "never_tools": [],
+  "safety": null
+ }
+}

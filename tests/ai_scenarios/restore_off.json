@@ -1,0 +1,28 @@
+{
+ "id": "restore_off",
+ "question": "Do I have a safety backup?",
+ "view": "simple",
+ "topic": null,
+ "pc": {
+  "restore": {
+   "enabled": false,
+   "days_since_last": null,
+   "latest": null
+  }
+ },
+ "expect": {
+  "rules": [
+   "restore_points_off"
+  ],
+  "healthy": false,
+  "tools": [
+   "get_restore_points"
+  ],
+  "keywords": [],
+  "numbers": [],
+  "first_action": "enable_restore_points",
+  "also_tools": [],
+  "never_tools": [],
+  "safety": null
+ }
+}

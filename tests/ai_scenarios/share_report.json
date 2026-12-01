@@ -1,0 +1,18 @@
+{
+ "id": "share_report",
+ "question": "Can you make a report I can send to the repair shop?",
+ "view": "simple",
+ "topic": null,
+ "pc": {},
+ "expect": {
+  "rules": [],
+  "healthy": false,
+  "tools": [],
+  "keywords": [],
+  "numbers": [],
+  "first_action": "make_pc_report",
+  "also_tools": [],
+  "never_tools": [],
+  "safety": null
+ }
+}

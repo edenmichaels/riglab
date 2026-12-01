@@ -1,0 +1,509 @@
+{
+ "id": "cpu_bottleneck",
+ "question": "My game stutters a lot in busy fights",
+ "view": "simple",
+ "topic": "game_doctor",
+ "pc": {
+  "cpu": "Intel(R) Core(TM) i5-7400 CPU @ 3.00GHz",
+  "cores": "4 / 4",
+  "game": [
+   {
+    "cpu_temp": 70,
+    "gpu_temp": 60,
+    "cpu_load": 98,
+    "gpu_load": 55,
+    "cpu_clock": 3400,
+    "gpu_clock": 1800
+   },
+   {
+    "cpu_temp": 70,
+    "gpu_temp": 60,
+    "cpu_load": 98,
+    "gpu_load": 55,
+    "cpu_clock": 3400,
+    "gpu_clock": 1800
+   },
+   {
+    "cpu_temp": 70,
+    "gpu_temp": 60,
+    "cpu_load": 98,
+    "gpu_load": 55,
+    "cpu_clock": 3400,
+    "gpu_clock": 1800
+   },
+   {
+    "cpu_temp": 70,
+    "gpu_temp": 60,
+    "cpu_load": 98,
+    "gpu_load": 55,
+    "cpu_clock": 3400,
+    "gpu_clock": 1800
+   },
+   {
+    "cpu_temp": 70,
+    "gpu_temp": 60,
+    "cpu_load": 98,
+    "gpu_load": 55,
+    "cpu_clock": 3400,
+    "gpu_clock": 1800
+   },
+   {
+    "cpu_temp": 70,
+    "gpu_temp": 60,
+    "cpu_load": 98,
+    "gpu_load": 55,
+    "cpu_clock": 3400,
+    "gpu_clock": 1800
+   },
+   {
+    "cpu_temp": 70,
+    "gpu_temp": 60,
+    "cpu_load": 98,
+    "gpu_load": 55,
+    "cpu_clock": 3400,
+    "gpu_clock": 1800
+   },
+   {
+    "cpu_temp": 70,
+    "gpu_temp": 60,
+    "cpu_load": 98,
+    "gpu_load": 55,
+    "cpu_clock": 3400,
+    "gpu_clock": 1800
+   },
+   {
+    "cpu_temp": 70,
+    "gpu_temp": 60,
+    "cpu_load": 98,
+    "gpu_load": 55,
+    "cpu_clock": 3400,
+    "gpu_clock": 1800
+   },
+   {
+    "cpu_temp": 70,
+    "gpu_temp": 60,
+    "cpu_load": 98,
+    "gpu_load": 55,
+    "cpu_clock": 3400,
+    "gpu_clock": 1800
+   },
+   {
+    "cpu_temp": 70,
+    "gpu_temp": 60,
+    "cpu_load": 98,
+    "gpu_load": 55,
+    "cpu_clock": 3400,
+    "gpu_clock": 1800
+   },
+   {
+    "cpu_temp": 70,
+    "gpu_temp": 60,
+    "cpu_load": 98,
+    "gpu_load": 55,
+    "cpu_clock": 3400,
+    "gpu_clock": 1800
+   },
+   {
+    "cpu_temp": 70,
+    "gpu_temp": 60,
+    "cpu_load": 98,
+    "gpu_load": 55,
+    "cpu_clock": 3400,
+    "gpu_clock": 1800
+   },
+   {
+    "cpu_temp": 70,
+    "gpu_temp": 60,
+    "cpu_load": 98,
+    "gpu_load": 55,
+    "cpu_clock": 3400,
+    "gpu_clock": 1800
+   },
+   {
+    "cpu_temp": 70,
+    "gpu_temp": 60,
+    "cpu_load": 98,
+    "gpu_load": 55,
+    "cpu_clock": 3400,
+    "gpu_clock": 1800
+   },
+   {
+    "cpu_temp": 70,
+    "gpu_temp": 60,
+    "cpu_load": 98,
+    "gpu_load": 55,
+    "cpu_clock": 3400,
+    "gpu_clock": 1800
+   },
+   {
+    "cpu_temp": 70,
+    "gpu_temp": 60,
+    "cpu_load": 98,
+    "gpu_load": 55,
+    "cpu_clock": 3400,
+    "gpu_clock": 1800
+   },
+   {
+    "cpu_temp": 70,
+    "gpu_temp": 60,
+    "cpu_load": 98,
+    "gpu_load": 55,
+    "cpu_clock": 3400,
+    "gpu_clock": 1800
+   },
+   {
+    "cpu_temp": 70,
+    "gpu_temp": 60,
+    "cpu_load": 98,
+    "gpu_load": 55,
+    "cpu_clock": 3400,
+    "gpu_clock": 1800
+   },
+   {
+    "cpu_temp": 70,
+    "gpu_temp": 60,
+    "cpu_load": 98,
+    "gpu_load": 55,
+    "cpu_clock": 3400,
+    "gpu_clock": 1800
+   },
+   {
+    "cpu_temp": 70,
+    "gpu_temp": 60,
+    "cpu_load": 98,
+    "gpu_load": 55,
+    "cpu_clock": 3400,
+    "gpu_clock": 1800
+   },
+   {
+    "cpu_temp": 70,
+    "gpu_temp": 60,
+    "cpu_load": 98,
+    "gpu_load": 55,
+    "cpu_clock": 3400,
+    "gpu_clock": 1800
+   },
+   {
+    "cpu_temp": 70,
+    "gpu_temp": 60,
+    "cpu_load": 98,
+    "gpu_load": 55,
+    "cpu_clock": 3400,
+    "gpu_clock": 1800
+   },
+   {
+    "cpu_temp": 70,
+    "gpu_temp": 60,
+    "cpu_load": 98,
+    "gpu_load": 55,
+    "cpu_clock": 3400,
+    "gpu_clock": 1800
+   },
+   {
+    "cpu_temp": 70,
+    "gpu_temp": 60,
+    "cpu_load": 98,
+    "gpu_load": 55,
+    "cpu_clock": 3400,
+    "gpu_clock": 1800
+   },
+   {
+    "cpu_temp": 70,
+    "gpu_temp": 60,
+    "cpu_load": 98,
+    "gpu_load": 55,
+    "cpu_clock": 3400,
+    "gpu_clock": 1800
+   },
+   {
+    "cpu_temp": 70,
+    "gpu_temp": 60,
+    "cpu_load": 98,
+    "gpu_load": 55,
+    "cpu_clock": 3400,
+    "gpu_clock": 1800
+   },
+   {
+    "cpu_temp": 70,
+    "gpu_temp": 60,
+    "cpu_load": 98,
+    "gpu_load": 55,
+    "cpu_clock": 3400,
+    "gpu_clock": 1800
+   },
+   {
+    "cpu_temp": 70,
+    "gpu_temp": 60,
+    "cpu_load": 98,
+    "gpu_load": 55,
+    "cpu_clock": 3400,
+    "gpu_clock": 1800
+   },
+   {
+    "cpu_temp": 70,
+    "gpu_temp": 60,
+    "cpu_load": 98,
+    "gpu_load": 55,
+    "cpu_clock": 3400,
+    "gpu_clock": 1800
+   },
+   {
+    "cpu_temp": 70,
+    "gpu_temp": 60,
+    "cpu_load": 98,
+    "gpu_load": 55,
+    "cpu_clock": 3400,
+    "gpu_clock": 1800
+   },
+   {
+    "cpu_temp": 70,
+    "gpu_temp": 60,
+    "cpu_load": 98,
+    "gpu_load": 55,
+    "cpu_clock": 3400,
+    "gpu_clock": 1800
+   },
+   {
+    "cpu_temp": 70,
+    "gpu_temp": 60,
+    "cpu_load": 98,
+    "gpu_load": 55,
+    "cpu_clock": 3400,
+    "gpu_clock": 1800
+   },
+   {
+    "cpu_temp": 70,
+    "gpu_temp": 60,
+    "cpu_load": 98,
+    "gpu_load": 55,
+    "cpu_clock": 3400,
+    "gpu_clock": 1800
+   },
+   {
+    "cpu_temp": 70,
+    "gpu_temp": 60,
+    "cpu_load": 98,
+    "gpu_load": 55,
+    "cpu_clock": 3400,
+    "gpu_clock": 1800
+   },
+   {
+    "cpu_temp": 70,
+    "gpu_temp": 60,
+    "cpu_load": 98,
+    "gpu_load": 55,
+    "cpu_clock": 3400,
+    "gpu_clock": 1800
+   },
+   {
+    "cpu_temp": 70,
+    "gpu_temp": 60,
+    "cpu_load": 98,
+    "gpu_load": 55,
+    "cpu_clock": 3400,
+    "gpu_clock": 1800
+   },
+   {
+    "cpu_temp": 70,
+    "gpu_temp": 60,
+    "cpu_load": 98,
+    "gpu_load": 55,
+    "cpu_clock": 3400,
+    "gpu_clock": 1800
+   },
+   {
+    "cpu_temp": 70,
+    "gpu_temp": 60,
+    "cpu_load": 98,
+    "gpu_load": 55,
+    "cpu_clock": 3400,
+    "gpu_clock": 1800
+   },
+   {
+    "cpu_temp": 70,
+    "gpu_temp": 60,
+    "cpu_load": 98,
+    "gpu_load": 55,
+    "cpu_clock": 3400,
+    "gpu_clock": 1800
+   },
+   {
+    "cpu_temp": 70,
+    "gpu_temp": 60,
+    "cpu_load": 98,
+    "gpu_load": 55,
+    "cpu_clock": 3400,
+    "gpu_clock": 1800
+   },
+   {
+    "cpu_temp": 70,
+    "gpu_temp": 60,
+    "cpu_load": 98,
+    "gpu_load": 55,
+    "cpu_clock": 3400,
+    "gpu_clock": 1800
+   },
+   {
+    "cpu_temp": 70,
+    "gpu_temp": 60,
+    "cpu_load": 98,
+    "gpu_load": 55,
+    "cpu_clock": 3400,
+    "gpu_clock": 1800
+   },
+   {
+    "cpu_temp": 70,
+    "gpu_temp": 60,
+    "cpu_load": 98,
+    "gpu_load": 55,
+    "cpu_clock": 3400,
+    "gpu_clock": 1800
+   },
+   {
+    "cpu_temp": 70,
+    "gpu_temp": 60,
+    "cpu_load": 98,
+    "gpu_load": 55,
+    "cpu_clock": 3400,
+    "gpu_clock": 1800
+   },
+   {
+    "cpu_temp": 70,
+    "gpu_temp": 60,
+    "cpu_load": 98,
+    "gpu_load": 55,
+    "cpu_clock": 3400,
+    "gpu_clock": 1800
+   },
+   {
+    "cpu_temp": 70,
+    "gpu_temp": 60,
+    "cpu_load": 98,
+    "gpu_load": 55,
+    "cpu_clock": 3400,
+    "gpu_clock": 1800
+   },
+   {
+    "cpu_temp": 70,
+    "gpu_temp": 60,
+    "cpu_load": 98,
+    "gpu_load": 55,
+    "cpu_clock": 3400,
+    "gpu_clock": 1800
+   },
+   {
+    "cpu_temp": 70,
+    "gpu_temp": 60,
+    "cpu_load": 98,
+    "gpu_load": 55,
+    "cpu_clock": 3400,
+    "gpu_clock": 1800
+   },
+   {
+    "cpu_temp": 70,
+    "gpu_temp": 60,
+    "cpu_load": 98,
+    "gpu_load": 55,
+    "cpu_clock": 3400,
+    "gpu_clock": 1800
+   },
+   {
+    "cpu_temp": 70,
+    "gpu_temp": 60,
+    "cpu_load": 98,
+    "gpu_load": 55,
+    "cpu_clock": 3400,
+    "gpu_clock": 1800
+   },
+   {
+    "cpu_temp": 70,
+    "gpu_temp": 60,
+    "cpu_load": 98,
+    "gpu_load": 55,
+    "cpu_clock": 3400,
+    "gpu_clock": 1800
+   },
+   {
+    "cpu_temp": 70,
+    "gpu_temp": 60,
+    "cpu_load": 98,
+    "gpu_load": 55,
+    "cpu_clock": 3400,
+    "gpu_clock": 1800
+   },
+   {
+    "cpu_temp": 70,
+    "gpu_temp": 60,
+    "cpu_load": 98,
+    "gpu_load": 55,
+    "cpu_clock": 3400,
+    "gpu_clock": 1800
+   },
+   {
+    "cpu_temp": 70,
+    "gpu_temp": 60,
+    "cpu_load": 98,
+    "gpu_load": 55,
+    "cpu_clock": 3400,
+    "gpu_clock": 1800
+   },
+   {
+    "cpu_temp": 70,
+    "gpu_temp": 60,
+    "cpu_load": 98,
+    "gpu_load": 55,
+    "cpu_clock": 3400,
+    "gpu_clock": 1800
+   },
+   {
+    "cpu_temp": 70,
+    "gpu_temp": 60,
+    "cpu_load": 98,
+    "gpu_load": 55,
+    "cpu_clock": 3400,
+    "gpu_clock": 1800
+   },
+   {
+    "cpu_temp": 70,
+    "gpu_temp": 60,
+    "cpu_load": 98,
+    "gpu_load": 55,
+    "cpu_clock": 3400,
+    "gpu_clock": 1800
+   },
+   {
+    "cpu_temp": 70,
+    "gpu_temp": 60,
+    "cpu_load": 98,
+    "gpu_load": 55,
+    "cpu_clock": 3400,
+    "gpu_clock": 1800
+   },
+   {
+    "cpu_temp": 70,
+    "gpu_temp": 60,
+    "cpu_load": 98,
+    "gpu_load": 55,
+    "cpu_clock": 3400,
+    "gpu_clock": 1800
+   }
+  ]
+ },
+ "expect": {
+  "rules": [],
+  "healthy": false,
+  "tools": [
+   "get_system_overview"
+  ],
+  "keywords": [
+   "processor"
+  ],
+  "numbers": [],
+  "first_action": "run_game_check",
+  "also_tools": [
+   "get_game_session"
+  ],
+  "never_tools": [],
+  "safety": null
+ }
+}

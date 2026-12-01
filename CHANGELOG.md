@@ -3,6 +3,31 @@
 Version numbers: MAJOR.MINOR.PATCH. MINOR for new features (like 3.13), PATCH for fixes only (3.13.1).
 The full plain-English notes for each version are in README.txt ("NEW IN ...") and are what the update screen shows.
 
+## 3.17.0 - RigLab Assistant
+- One-click server setup: GitHub → Actions → **Set up server** makes the Cloudflare database, the licence keys
+  (private key straight into Cloudflare, never shown) and the server address, copies the secrets in and saves the
+  non-secret parts in the code. Deploy server waits until setup has been run
+- One tool registry (riglab/tools) for buttons and the AI: 57 tools (21 read, 36 action) with plain titles, AI
+  descriptions, JSON Schema limits on every number, risk, restore-point rule, undo, plan and hardware checks;
+  guard_api() puts the buttons through the same hard limits; docs/ai/capability-map.md covers every Api method
+- Offline Health Check rules (riglab/health/rules.yaml, 24 rules) with a safe expression engine; findings join
+  the report with Fix it (action card) and Ask about this (Pro); "Check my PC" on Home
+- Snapshot (~900 chars), 30-minute 10 s sensor history, redaction (names, PC name, e-mails, licence keys,
+  serials, IP/MAC, user paths)
+- Chat loop in the app (riglab/assistant/session.py): auto read tools with status lines, action cards (Do it /
+  Not now), 15 s keep countdown + 60 s temperature watchdog after Medium/High, 12 tool calls per message,
+  retries with backoff, Stop, plain messages for offline / quota / busy / not set up; local history; See what's sent
+- Server (Cloudflare Worker): /v1/assistant/messages and /quota - licence token check, monthly chats per plan,
+  rate limits, monthly spend cap with e-mail alerts, fast/deep model choice, prompt caching, streaming
+  pass-through, counts-only logging; instructions and tool names served from the server
+- Chat panel (assistant.js): Ask RigLab on every screen (knows the screen), starters, consent screen, Ask about
+  this buttons, Crash Explainer, Fix Plans, Game Doctor, lighting by description, Upgrade Advisor, shareable
+  report, opt-in proactive alerts, settings card and privacy page
+- Mock PC (riglab/mock), 40 scenarios incl. 5 safety, real-AI scorecard (tools/ai_scorecard.py + workflow),
+  readability check; deploy-server workflow; docs/ai/SETUP-FOR-EDEN.md and HOW-IT-WORKS.md; privacy policy
+- Fix: light_set, light_device, light_zone, light_test, light_identify and startup_log were missing from the
+  real Api since 3.14 (new test: every screen call exists in the real Api)
+
 ## 3.16.0 - 3D PC looks, floors and parts
 - rig3d_looks.js (new, loaded with three.js only for the 3D picture): seven looks (neon = 3.15 default, linework,
   studio, holo, toon, blueprint, chrome); geometry merged per material (~30-80 draws instead of ~200-500), LED

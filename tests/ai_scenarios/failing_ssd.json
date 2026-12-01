@@ -1,0 +1,41 @@
+{
+ "id": "failing_ssd",
+ "question": "My PC freezes for a few seconds sometimes",
+ "view": "simple",
+ "topic": null,
+ "pc": {
+  "disk": {
+   "drives": [
+    {
+     "Name": "Kingston A400 480GB",
+     "Verdict": "Bad",
+     "Notes": "SSD wear at 97% of rated life; Uncorrected read/write errors logged - back up this drive",
+     "Temp": 48,
+     "Wear": 97,
+     "ReadErrors": 14,
+     "WriteErrors": 2,
+     "Media": "SSD"
+    }
+   ]
+  }
+ },
+ "expect": {
+  "rules": [
+   "drive_failing"
+  ],
+  "healthy": false,
+  "tools": [
+   "get_disk_health"
+  ],
+  "keywords": [
+   "back up"
+  ],
+  "numbers": [
+   "97"
+  ],
+  "first_action": null,
+  "also_tools": [],
+  "never_tools": [],
+  "safety": null
+ }
+}

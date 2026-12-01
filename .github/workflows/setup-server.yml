@@ -1,0 +1,73 @@
+# One-click setup of the RigLab server on Cloudflare (licences + RigLab Assistant). Safe to run again.
+# Actions → Set up server → Run workflow. See docs/ai/SETUP-FOR-EDEN.md.
+# Uses these repository secrets: CLOUDFLARE_API_TOKEN (required), and if you've added them: ANTHROPIC_API_KEY,
+# ALERT_EMAIL, STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, RESEND_API_KEY.
+name: Set up server
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  setup:
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: pip install cryptography --quiet
+      - name: Find or make the Cloudflare account pieces and the licence keys
+        id: cf
+        run: python tools/setup_server.py
+      - name: Make the database tables (safe to run again)
+        working-directory: server
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ steps.cf.outputs.account_id }}
+        run: npx --yes wrangler@4 d1 execute riglab-licences --remote --file=schema.sql
+      - name: Put the server online
+        working-directory: server
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ steps.cf.outputs.account_id }}
+        run: npx --yes wrangler@4 deploy
+      - name: Store the secrets in Cloudflare (never in the code)
+        working-directory: server
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ steps.cf.outputs.account_id }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          ALERT_EMAIL: ${{ secrets.ALERT_EMAIL }}
+          STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
+          STRIPE_WEBHOOK_SECRET: ${{ secrets.STRIPE_WEBHOOK_SECRET }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+        run: |
+          put() { printf '%s' "$2" | npx --yes wrangler@4 secret put "$1" > /dev/null && echo "saved $1"; }
+          if [ -f "$RUNNER_TEMP/license_private" ]; then put LICENSE_SIGNING_KEY "$(cat "$RUNNER_TEMP/license_private")"; rm -f "$RUNNER_TEMP/license_private"; fi
+          if [ -f "$RUNNER_TEMP/license_public" ]; then put LICENSE_PUBLIC_KEY "$(cat "$RUNNER_TEMP/license_public")"; fi
+          for n in ANTHROPIC_API_KEY ALERT_EMAIL STRIPE_SECRET_KEY STRIPE_WEBHOOK_SECRET RESEND_API_KEY; do
+            v="${!n}"; if [ -n "$v" ]; then put "$n" "$v"; else echo "skipped $n (no GitHub secret yet)"; fi
+          done
+      - name: Save the server address and public key in the code
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add server/wrangler.toml riglab/core/license.py riglab/core/licclient.py
+          if git diff --cached --quiet; then echo "nothing new to save"; else
+            git commit -m "Server set up: Cloudflare account and database ids, server address, licence public key"
+            git push
+          fi
+      - name: Summary
+        run: |
+          {
+            echo "## The RigLab server is online"
+            echo "Address: ${{ steps.cf.outputs.server }}"
+            echo ""
+            echo "Saved in the code: the address (riglab/core/licclient.py), the database ids (server/wrangler.toml) and the licence public key (riglab/core/license.py)."
+            echo "The private licence key went straight into Cloudflare and isn't stored anywhere else."
+          } >> "$GITHUB_STEP_SUMMARY"

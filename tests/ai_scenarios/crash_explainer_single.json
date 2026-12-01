@@ -1,0 +1,38 @@
+{
+ "id": "crash_explainer_single",
+ "question": "Why did my PC crash yesterday?",
+ "view": "simple",
+ "topic": "crash",
+ "pc": {
+  "crashes": [
+   {
+    "type": "bsod",
+    "title": "Blue screen - MEMORY_MANAGEMENT",
+    "days_ago": 1,
+    "code": 26,
+    "name": "MEMORY_MANAGEMENT",
+    "summary": "Windows found a memory problem.",
+    "cause": "Faulty or unstable RAM, or a RAM overclock."
+   }
+  ]
+ },
+ "expect": {
+  "rules": [
+   "one_blue_screen"
+  ],
+  "healthy": false,
+  "tools": [
+   "get_recent_crashes"
+  ],
+  "keywords": [
+   "memory"
+  ],
+  "numbers": [],
+  "first_action": "run_health_fix",
+  "also_tools": [
+   "analyze_crash_dump"
+  ],
+  "never_tools": [],
+  "safety": null
+ }
+}

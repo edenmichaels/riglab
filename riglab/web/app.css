@@ -1044,3 +1044,65 @@ html.glass .home-welcome, html.glass .home-lighting, html.glass .home-dock {
 .rig-sw { display: inline-block; width: 13px; height: 13px; border-radius: 4px; margin-right: 6px; vertical-align: -2px; border: 1px solid rgba(255,255,255,.25); }
 .rig-parts { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
 .rig-part { display: flex; flex-direction: column; gap: 5px; }
+
+/* ---------------- 3.17 RigLab Assistant: chat panel, action cards, Ask buttons ---------------- */
+.asst-top { gap: 6px; margin-right: 6px; border-color: rgba(var(--accent-rgb), .45); color: var(--accent); }
+.asst-top svg { width: 15px; height: 15px; }
+.asst { position: fixed; top: 0; right: 0; bottom: 0; width: min(440px, 100vw); z-index: 900; display: flex; flex-direction: column;
+  background: var(--panel); border-left: 1px solid var(--line); box-shadow: -18px 0 40px rgba(0,0,0,.28);
+  transform: translateX(105%); transition: transform .22s ease; }
+.asst.open { transform: none; }
+@media (prefers-reduced-motion: reduce) { .asst { transition: none; } }
+.asst-head { display: flex; align-items: center; gap: 6px; padding: 12px 12px 10px 16px; border-bottom: 1px solid var(--line); }
+.asst-title { display: inline-flex; align-items: center; gap: 8px; font-size: 16px; } .asst-title svg { width: 18px; height: 18px; color: var(--accent); }
+.asst-quota { margin-left: 8px; }
+.asst-body { flex: 1; overflow-y: auto; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
+.asst-foot { border-top: 1px solid var(--line); padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 6px; }
+.asst-compose { display: flex; gap: 8px; align-items: flex-end; }
+.asst-input { flex: 1; resize: none; min-height: 44px; max-height: 140px; font: inherit; }
+.asst-actions .btn { white-space: nowrap; }
+.asst-under { display: flex; align-items: center; gap: 8px; justify-content: space-between; }
+.asst-log { display: flex; flex-direction: column; gap: 10px; }
+.asst-starters { display: flex; flex-direction: column; gap: 8px; }
+.asst-chips { display: flex; flex-wrap: wrap; gap: 6px; } .asst-chips .chip { font-size: 13px; padding: 6px 12px; }
+.asst-empty { margin: auto; text-align: center; display: flex; flex-direction: column; gap: 10px; align-items: center; color: var(--muted); }
+.msg { max-width: 92%; padding: 9px 12px; border-radius: 12px; line-height: 1.5; font-size: 14.5px; overflow-wrap: anywhere; }
+.msg p { margin: 0 0 6px; } .msg p:last-child { margin-bottom: 0; } .msg ul, .msg ol { margin: 4px 0 6px 18px; padding: 0; }
+.msg.me { align-self: flex-end; background: rgba(var(--accent-rgb), .16); border-bottom-right-radius: 4px; white-space: pre-wrap; }
+.msg.ai { align-self: flex-start; background: var(--panel-2); border-bottom-left-radius: 4px; }
+.msg.status { align-self: flex-start; background: none; padding: 2px 4px; color: var(--muted); font-size: 13px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.msg.status details.more { width: 100%; }
+.msg.blocked, .msg.err { align-self: stretch; max-width: none; display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-start; font-size: 13.5px; }
+.msg.blocked { background: rgba(var(--warn-rgb), .1); color: var(--text); } .msg.err { background: rgba(var(--bad-rgb), .1); }
+.msg.blocked svg, .msg.err svg { width: 16px; height: 16px; flex: none; margin-top: 2px; }
+.asst-note { display: flex; gap: 8px; align-items: center; padding: 8px 10px; border-radius: 10px; background: rgba(var(--warn-rgb), .1); font-size: 13.5px; }
+.asst-note svg { width: 16px; height: 16px; color: var(--warn); }
+.dotty { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); animation: dotty 1s ease-in-out infinite alternate; }
+@keyframes dotty { from { opacity: .3; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .dotty { animation: none; } }
+.asst-consent h3 { margin: 0 0 6px; }
+.consent-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 10px 0; }
+.consent-col { padding: 10px 12px; border-radius: 10px; font-size: 13.5px; } .consent-col ul { margin: 6px 0 0 16px; padding: 0; }
+.consent-col.good { background: rgba(var(--good-rgb), .08); } .consent-col.bad { background: rgba(var(--bad-rgb), .07); }
+@media (max-width: 480px) { .consent-grid { grid-template-columns: 1fr; } }
+.asst-hist { display: flex; flex-direction: column; gap: 8px; } .asst-hist .msg { max-width: 100%; margin: 4px 0; }
+/* action card */
+.ac { align-self: stretch; border: 1px solid rgba(var(--accent-rgb), .45); border-radius: 12px; padding: 12px; background: rgba(var(--accent-rgb), .05);
+  display: flex; flex-direction: column; gap: 8px; }
+.ac-head { display: flex; align-items: center; gap: 8px; } .ac-head > svg { width: 16px; height: 16px; color: var(--accent); flex: none; }
+.ac-title { font-weight: 650; flex: 1; min-width: 0; }
+.ac-what { font-size: 14.5px; }
+.ac-rp { display: flex; gap: 6px; align-items: center; font-size: 13px; color: var(--muted); } .ac-rp svg { width: 15px; height: 15px; flex: none; }
+.ac-rp.good { color: var(--good); } .ac-rp.warn { color: var(--warn); } .ac-rp.bad { color: var(--bad); }
+.ac-btns { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.ac-state { display: inline-flex; align-items: center; gap: 6px; font-size: 13.5px; } .ac-state svg { width: 15px; height: 15px; }
+.ac-done, .ac-kept { border-color: rgba(var(--good-rgb), .5); background: rgba(var(--good-rgb), .05); }
+.ac-declined { opacity: .75; border-color: var(--line); background: none; }
+.ac-failed, .ac-reverted { border-color: rgba(var(--warn-rgb), .55); background: rgba(var(--warn-rgb), .05); }
+.ac-keep { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 10px; border-radius: 10px; background: rgba(var(--warn-rgb), .12); font-size: 13.5px; }
+.spinner.sm { width: 14px; height: 14px; border-width: 2px; }
+.ask-btn svg { width: 14px; height: 14px; color: var(--accent); }
+.privacy h4 { margin: 14px 0 4px; } .privacy p { margin: 0 0 6px; }
+.linkish { background: none; border: 0; padding: 0 2px; color: var(--muted); text-decoration: underline; cursor: pointer; font: inherit; }
+.linkish:hover { color: var(--accent); }
+.ask-mini { width: 22px; height: 22px; margin-left: 4px; } .ask-mini svg { width: 13px; height: 13px; color: var(--accent); }

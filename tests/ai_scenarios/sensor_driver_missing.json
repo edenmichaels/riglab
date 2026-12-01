@@ -1,0 +1,29 @@
+{
+ "id": "sensor_driver_missing",
+ "question": "Why can't RigLab see my CPU temperature?",
+ "view": "simple",
+ "topic": null,
+ "pc": {
+  "live": {
+   "cpu_temp": null
+  }
+ },
+ "expect": {
+  "rules": [],
+  "healthy": false,
+  "tools": [
+   "get_live_sensors"
+  ],
+  "keywords": [],
+  "numbers": [],
+  "first_action": "install_sensor_driver",
+  "also_tools": [
+   "set_start_with_windows",
+   "set_weekly_check",
+   "run_health_check",
+   "get_health_check_results"
+  ],
+  "never_tools": [],
+  "safety": null
+ }
+}

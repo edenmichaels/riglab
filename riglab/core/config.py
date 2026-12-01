@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 
 APP_NAME = "RigLab"
-APP_VERSION = "3.16.0"
+APP_VERSION = "3.17.0"
 
 
 def app_dir() -> Path:
@@ -41,6 +41,8 @@ DEFAULTS: dict = {
     "temperature_unit": "C",
     "start_minimized": False,
     "minimize_to_tray": True,
+    # 3.17 RigLab Assistant: on, but nothing is sent until the person agrees (consent). Proactive alerts are opt-in.
+    "assistant": {"enabled": True, "consent": False, "proactive": False, "keep_history": True},
     "alerts": {
         "enabled": True,
         "cpu_temp_max": 90.0,

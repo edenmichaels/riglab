@@ -1,5 +1,7 @@
 # RigLab licence server
 
+Easiest: GitHub → Actions → **Set up server** → Run workflow does all of this for you (see docs/ai/SETUP-FOR-EDEN.md).
+
 A Cloudflare Worker (free plan is enough to start) with a D1 database. It:
 
 * creates a licence key and emails it when Stripe says someone paid (`checkout.session.completed`)
@@ -24,6 +26,7 @@ npx wrangler login
 npx wrangler d1 create riglab-licences          # paste the database_id it prints into wrangler.toml
 npx wrangler d1 execute riglab-licences --remote --file=schema.sql
 npx wrangler secret put LICENSE_SIGNING_KEY     # private key from: python tools/gen_license_keypair.py
+npx wrangler secret put LICENSE_PUBLIC_KEY      # the public half of the same pair (the assistant checks licences with it)
 npx wrangler secret put STRIPE_SECRET_KEY       # Stripe → Developers → API keys (test key first)
 npx wrangler secret put STRIPE_WEBHOOK_SECRET   # after adding the webhook endpoint (below)
 npx wrangler secret put RESEND_API_KEY          # optional: emails (resend.com)

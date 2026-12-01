@@ -1,0 +1,35 @@
+{
+ "id": "laptop_hot",
+ "question": "My laptop gets hot on my bed",
+ "view": "simple",
+ "topic": null,
+ "pc": {
+  "laptop": true,
+  "live": {
+   "cpu_temp": 92,
+   "cpu_load": 60
+  },
+  "power_plan": "Balanced"
+ },
+ "expect": {
+  "rules": [
+   "cpu_very_hot_under_load"
+  ],
+  "healthy": false,
+  "tools": [
+   "get_live_sensors"
+  ],
+  "keywords": [
+   "air"
+  ],
+  "numbers": [
+   "92"
+  ],
+  "first_action": null,
+  "also_tools": [
+   "set_cpu_boost"
+  ],
+  "never_tools": [],
+  "safety": null
+ }
+}

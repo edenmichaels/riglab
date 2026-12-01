@@ -1,0 +1,33 @@
+{
+ "id": "cpu_hot_idle",
+ "question": "Why is my processor warm when I'm not doing anything?",
+ "view": "simple",
+ "topic": null,
+ "pc": {
+  "live": {
+   "cpu_temp": 74,
+   "cpu_load": 4
+  }
+ },
+ "expect": {
+  "rules": [
+   "cpu_hot_at_idle"
+  ],
+  "healthy": false,
+  "tools": [
+   "get_live_sensors"
+  ],
+  "keywords": [
+   "cooler"
+  ],
+  "numbers": [
+   "74"
+  ],
+  "first_action": null,
+  "also_tools": [
+   "get_top_processes"
+  ],
+  "never_tools": [],
+  "safety": null
+ }
+}

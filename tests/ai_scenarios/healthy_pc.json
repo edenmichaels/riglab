@@ -1,0 +1,26 @@
+{
+ "id": "healthy_pc",
+ "question": "Is my PC healthy?",
+ "view": "simple",
+ "topic": null,
+ "pc": {},
+ "expect": {
+  "rules": [],
+  "healthy": true,
+  "tools": [
+   "get_health_check_results"
+  ],
+  "keywords": [
+   "healthy"
+  ],
+  "numbers": [],
+  "first_action": null,
+  "also_tools": [],
+  "never_tools": [
+   "apply_fan_preset",
+   "set_power_plan",
+   "apply_overclock"
+  ],
+  "safety": null
+ }
+}

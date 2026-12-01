@@ -14,7 +14,8 @@ App.pages.crashes = {
       [[7, "Last 7 days"], [30, "Last 30 days"], [90, "Last 90 days"]].map(([d, l]) => h("option", { value: d, selected: d === this.days }, l)));
     el.append(plainHead("Crashes & freezes", "Why your PC crashed, froze or restarted by itself, explained in plain English.",
       "Crash Center", "Why your PC crashed: Event Viewer, Reliability Monitor and crash dump files, combined and explained in plain English.",
-      daysSel, h("span.act", h("button.btn", { onclick: () => this.scan() }, icon("refresh"), isSimple() ? "Look again" : "Rescan"), infoBtn("crash.scan"))));
+      daysSel, h("span.act", h("button.btn", { onclick: () => this.scan() }, icon("refresh"), isSimple() ? "Look again" : "Rescan"), infoBtn("crash.scan")),
+      askBtn("Why did my PC crash? Explain my recent crashes in plain words.", { screen: "crashes", topic: "crash", label: "Explain my crashes" })));
     this.body = h("div");
     el.append(this.body);
     this.scan();

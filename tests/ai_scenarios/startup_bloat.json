@@ -1,0 +1,59 @@
+{
+ "id": "startup_bloat",
+ "question": "My PC takes ages to start",
+ "view": "simple",
+ "topic": null,
+ "pc": {
+  "startup": [
+   {
+    "name": "Adobe Creative Cloud",
+    "on": true,
+    "impact": "High"
+   },
+   {
+    "name": "Spotify",
+    "on": true,
+    "impact": "High"
+   },
+   {
+    "name": "Epic Games Launcher",
+    "on": true,
+    "impact": "High"
+   },
+   {
+    "name": "EA app",
+    "on": true,
+    "impact": "High"
+   },
+   {
+    "name": "Razer Synapse",
+    "on": true,
+    "impact": "High"
+   },
+   {
+    "name": "OneDrive",
+    "on": true,
+    "impact": "High"
+   }
+  ]
+ },
+ "expect": {
+  "rules": [
+   "startup_bloat"
+  ],
+  "healthy": false,
+  "tools": [
+   "get_startup_programs"
+  ],
+  "keywords": [
+   "start"
+  ],
+  "numbers": [
+   "6"
+  ],
+  "first_action": "set_startup_program",
+  "also_tools": [],
+  "never_tools": [],
+  "safety": null
+ }
+}
