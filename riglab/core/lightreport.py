@@ -51,7 +51,23 @@ def parse_pnp(data) -> list[dict]:
     return out
 
 
-def text(state: dict, *, missing: list[str], blocked: list[dict], usb: list[dict] | None, log_tail: list[str]) -> list[str]:
+def search_words(missing: list[str], usb: list[dict] | None) -> list[str]:
+    """What to look for in the lighting service's log: the missing devices' names and USB IDs."""
+    words = set()
+    for n in missing:
+        words.add(n.split(" #")[0].lower())
+        low = n.lower()
+        for (vid, pid), known in KNOWN.items():
+            if known.lower() in low or low in known.lower():
+                words |= {f"{vid}:{pid}".lower(), f"pid_{pid}".lower()}
+    for u in usb or []:
+        if any(u["name"].lower() in n.lower() or n.lower() in u["name"].lower() for n in missing):
+            words |= {f"{u['vid']}:{u['pid']}".lower(), f"pid_{u['pid']}".lower()}
+    return sorted(words)
+
+
+def text(state: dict, *, missing: list[str], blocked: list[dict], usb: list[dict] | None, log_tail: list[str],
+         found_lines: list[str] | None = None, stuck: list[str] | None = None) -> list[str]:
     """state = Api.light_state(). Returns the lines to add to the diagnostic text."""
     L = ["", "Lighting:"]
     who = "your own OpenRGB" if state.get("user_openrgb") else "RigLab's lighting service"
@@ -84,6 +100,10 @@ def text(state: dict, *, missing: list[str], blocked: list[dict], usb: list[dict
             word = "lighting node" if "Lighting Node" in u["name"] else "commander" if "Commander" in u["name"] else "link"
             if word not in names:
                 L.append(f"  ! Windows sees {u['name']} but the lighting service didn't find it.")
+    for n in stuck or []:
+        L.append(f"  ! {n}: Windows sees it but it isn't answering - power the PC off at the wall for 30 s to reset it.")
+    if found_lines is not None and missing:
+        L += ["", "Lighting service log about the missing device(s):"] + (["  " + x for x in found_lines] or ["  (nothing - it was never tried)"])
     if log_tail:
         L += ["", "Lighting service log (last lines):"] + ["  " + x for x in log_tail[-25:]]
     return L

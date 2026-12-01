@@ -3,6 +3,13 @@
 Version numbers: MAJOR.MINOR.PATCH. MINOR for new features (like 3.13), PATCH for fixes only (3.13.1).
 The full plain-English notes for each version are in README.txt ("NEW IN ...") and are what the update screen shows.
 
+## 3.17.3 - Frozen lighting controllers
+- When a lighting device RigLab has seen before is missing, Windows can still see it on USB, and no other app is
+  holding it, RigLab says its chip has probably frozen and how to wake it: shut down, switch the power supply off
+  for 30 seconds, turn back on. Seen with a Corsair Lighting Node Pro after OpenRGB was removed and put back
+- Copy diagnostic info: every lighting-service log line about the missing device (by name and USB ID), not
+  just the last 25 lines, and a line saying the device isn't answering
+
 ## 3.17.2 - A live 3D PC in a white studio, lighting diagnostics
 - The 3D PC on Home stands in one neutral white studio for every look: a white backdrop that's brightest at the
   top, with a light shining down onto the PC (a bright pool on the floor and a soft shadow). Only the PC changes

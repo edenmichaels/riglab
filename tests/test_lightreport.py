@@ -44,3 +44,47 @@ def test_no_usb_hardware_and_no_windows():
     t = lightreport.text(state([]), missing=[], blocked=[], usb=[], log_tail=[])
     assert "  Windows can't see any lighting hardware on USB." in t
     assert "  USB check: not available" in lightreport.text(state([]), missing=[], blocked=[], usb=None, log_tail=[])
+
+
+def test_search_words_and_stuck_controller_wording(tmp_path):
+    usb = [{"vid": "1B1C", "pid": "0C0B", "status": "OK", "name": "Corsair Lighting Node Pro"}]
+    w = lightreport.search_words(["Corsair Lighting Node Pro"], usb)
+    assert "1b1c:0c0b" in w and "pid_0c0b" in w and "corsair lighting node pro" in w
+    t = "\n".join(lightreport.text(state([]), missing=["Corsair Lighting Node Pro"], blocked=[], usb=usb, log_tail=[],
+                                   found_lines=["[x] HID device connected: [1b1c:0c0b - ...]"], stuck=["Corsair Lighting Node Pro"]))
+    assert "isn't answering - power the PC off at the wall" in t and "HID device connected: [1b1c:0c0b" in t
+    assert "(nothing - it was never tried)" in "\n".join(lightreport.text(state([]), missing=["X"], blocked=[], usb=[], log_tail=[], found_lines=[]))
+
+
+def test_log_find_reads_every_matching_line(tmp_path):
+    from riglab.core.lighting import ManagedOpenRGB
+    h = ManagedOpenRGB.__new__(ManagedOpenRGB)
+    h.config_dir = tmp_path
+    (tmp_path / "logs").mkdir()
+    (tmp_path / "riglab_openrgb_console.log").write_text("a\n[Corsair Lighting Node Pro] failed\nb\n" + "x\n" * 500)
+    (tmp_path / "logs" / "1.log").write_text("HID device connected: [1b1c:0c0b - path]\nother\n")
+    assert h.log_find(["lighting node pro", "1b1c:0c0b"]) == ["[Corsair Lighting Node Pro] failed", "HID device connected: [1b1c:0c0b - path]"]
+    assert h.log_find([]) == []
+
+
+def test_watch_says_power_cycle_when_windows_sees_it():
+    from riglab.core import lightwatch
+
+    class E:
+        L = {"known_devices": {"Corsair Lighting Node Pro": 9e9}}
+        keys = ["A520I AC"]
+        client = True
+        paused = False
+        msg = ""
+        def discover(self): pass
+        def full_rescan(self): return True
+        def reapply(self): pass
+
+    notes = []
+    w = lightwatch.LightWatch(E(), notes=notes, processes=lambda: set(), sleep=lambda s: None, clock=lambda: 9e9,
+                              usb=lambda: [{"vid": "1B1C", "pid": "0C0B", "name": "Corsair Lighting Node Pro"}])
+    r = w.check("manual")
+    assert r["stuck"] == ["Corsair Lighting Node Pro"]
+    assert "switch the power supply off" in notes[-1]["text"]
+    w2 = lightwatch.LightWatch(E(), notes=[], processes=lambda: set(), sleep=lambda s: None, clock=lambda: 9e9, usb=lambda: [])
+    assert w2.check("manual")["stuck"] == [] and "Check it's plugged in" in w2.notes[-1]["text"]

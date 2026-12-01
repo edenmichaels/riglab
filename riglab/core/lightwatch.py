@@ -86,6 +86,27 @@ def blockers(missing: list[str], running: set[str]) -> list[dict]:
     return out
 
 
+# Windows can see the controller on USB, nothing else is holding it, and the lighting service still can't talk to
+# it: the controller's own chip has stopped answering (Corsair Lighting Node Pro / Commander do this after the program
+# driving them is closed suddenly). Restarting Windows doesn't power it off; switching the PC off at the wall does.
+STUCK_SAY = ("Windows can see {names}, but it isn't answering. Its own chip has probably frozen, which happens when the "
+             "program running its lights was closed suddenly. To wake it: shut down the PC, switch the power supply off "
+             "(the switch on the back) or unplug it for 30 seconds, then turn it back on. RigLab finds it by itself.")
+
+
+def stuck_devices(missing: list[str], usb: list[dict] | None) -> list[str]:
+    """Missing devices whose controller Windows can still see on USB (matched by words in the name)."""
+    if not usb:
+        return []
+    words = lambda s: {w for w in re.findall(r"[a-z0-9]+", s.lower()) if len(w) > 2}  # noqa: E731
+    out = []
+    for name in missing:
+        want = words(name) - {"corsair", "rgb", "controller", "gaming"}
+        if want and any(want <= words(u.get("name") or "") for u in usb):
+            out.append(name)
+    return out
+
+
 def running_processes() -> set[str]:
     try:
         import psutil
@@ -122,11 +143,12 @@ class LightWatch:
     """engine: needs .L, .keys, .client, .paused, .discover(), .full_rescan() -> bool, .reapply(), .msg"""
 
     def __init__(self, engine, save=lambda: None, events=None, notes=None, processes=running_processes,
-                 sleep=time.sleep, clock=time.time, enabled=lambda: True, quitting=lambda: False):
+                 sleep=time.sleep, clock=time.time, enabled=lambda: True, quitting=lambda: False, usb=None):
         self.engine, self.save, self.events = engine, save, events
         self.notes = notes if notes is not None else []
         self.processes, self.sleep, self.clock = processes, sleep, clock
         self.enabled, self.quitting = enabled, quitting
+        self.usb = usb                                # () -> [{vid, pid, name}] on USB now, or None (lightreport)
         self.busy = False
         self.last: dict | None = None
         self._q: queue.Queue = queue.Queue()
@@ -194,9 +216,15 @@ class LightWatch:
         blocked = blockers(missing, self.processes()) if missing else []
         for b in blocked:
             self._log("blocked", b["say"], level="warn")
+        stuck = stuck_devices(missing, self._usb()) if missing and not blocked else []
         if missing:
-            msg = (f"RigLab couldn't find {', '.join(missing)}. " + (" ".join(b["say"] for b in blocked) if blocked else
-                   "Check it's plugged in. RigLab keeps watching and will light it as soon as it appears."))
+            if blocked:
+                tail = " ".join(b["say"] for b in blocked)
+            elif stuck:
+                tail = STUCK_SAY.format(names=", ".join(stuck))
+            else:
+                tail = "Check it's plugged in. RigLab keeps watching and will light it as soon as it appears."
+            msg = f"RigLab couldn't find {', '.join(missing)}. " + tail
             self._log("missing", msg, level="warn")
             self.notes[:] = [n for n in self.notes if n.get("title") != "Lighting device not found"]
             self.notes.append({"kind": "light", "title": "Lighting device not found", "text": msg, "page": "lighting"})
@@ -207,8 +235,16 @@ class LightWatch:
         except Exception:  # noqa: BLE001
             pass
         self.last = {"reason": reason, "time": self.clock(), "tries": tries, "found": found, "missing": missing,
-                     "blocked": blocked, "errors": errors, "reapplied": reapplied, "ok": not missing}
+                     "blocked": blocked, "stuck": stuck, "errors": errors, "reapplied": reapplied, "ok": not missing}
         return self.last
+
+    def _usb(self):
+        if self.usb is None:
+            return None
+        try:
+            return self.usb()
+        except Exception:  # noqa: BLE001
+            return None
 
     # ------------------------------------------------------------------ background
     def request(self, reason: str, detail: str | None = None):
