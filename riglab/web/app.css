@@ -1137,3 +1137,87 @@ html.glass .home-welcome, html.glass .home-lighting, html.glass .home-dock {
 @media (prefers-reduced-motion: no-preference) { .rig-fan-dot:not(.off) { animation: rigFanPulse 1.6s ease-in-out infinite; } }
 @keyframes rigFanPulse { 50% { opacity: .45; } }
 .home-preview:has(.rig3d-stage) { background: linear-gradient(#ffffff, #eef0f3 55%, #d5d9e0); }
+
+/* ---------------------------------------------------------------- 3.18 Effects Hub
+   Sizes use the window size divided by the text zoom (body zoom), so the Hub fits at every text size. */
+.fx-hub-bg { position: fixed; inset: 0; z-index: 70; background: rgba(5, 8, 14, .55); display: flex; justify-content: flex-end; }
+.fx-hub { width: min(1180px, calc(100vw / var(--zoom, 1) - 24px)); height: calc(100vh / var(--zoom, 1)); background: var(--bg-2, var(--panel));
+  border-left: 1px solid var(--line-2); box-shadow: 0 0 40px rgba(0, 0, 0, .35); display: flex; flex-direction: column; min-height: 0; }
+@media (prefers-reduced-motion: no-preference) { .fx-hub { animation: fxIn .2s ease-out; } }
+@keyframes fxIn { from { transform: translateX(30px); opacity: 0; } }
+.reduce-motion .fx-hub { animation: none; }
+.fx-head { display: flex; align-items: center; gap: 12px; padding: 14px 18px 10px; }
+.fx-head h2 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 20px; white-space: nowrap; }
+.fx-head h2 svg { width: 20px; height: 20px; color: var(--accent); }
+.fx-search { flex: 1; min-width: 120px; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--line-2); background: var(--panel); color: var(--text); font: inherit; }
+.fx-head .ibtn { width: 34px; height: 34px; display: grid; place-items: center; flex: none; }
+.fx-tabs { display: flex; gap: 6px; padding: 0 18px 10px; overflow-x: auto; flex: none; }
+.fx-tabs .chip { white-space: nowrap; display: inline-flex; align-items: center; gap: 5px; background: none; font: inherit; font-size: 13px; }
+.fx-tabs .chip svg { width: 13px; height: 13px; }
+.fx-count { font-size: 11px; opacity: .7; }
+.fx-notes { padding: 0 18px; }
+.fx-notes .banner { margin-bottom: 8px; }
+.fx-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 360px); gap: 0; border-top: 1px solid var(--line); }
+.fx-left { min-height: 0; overflow: hidden; display: flex; }
+.fx-grid { flex: 1; overflow-y: auto; padding: 14px 18px; display: grid; grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); gap: 12px; align-content: start; }
+.fx-empty { grid-column: 1 / -1; color: var(--muted); padding: 30px 6px; text-align: center; }
+.fx-tile { position: relative; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); transition: border-color .15s; min-width: 0; }
+.fx-tile:hover { border-color: var(--line-2); }
+.fx-tile.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+.fx-pick { display: block; width: 100%; text-align: left; background: none; border: 0; padding: 8px 8px 10px; color: var(--text); font: inherit; cursor: pointer; }
+.fx-cv { width: 100%; height: 74px; display: block; border-radius: 8px; background: #07090e; }
+.fx-name { font-weight: 600; margin-top: 7px; padding-right: 22px; overflow-wrap: anywhere; }
+.fx-desc { font-size: 12px; color: var(--muted); margin-top: 2px; line-height: 1.35; }
+.fx-badges { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.fx-badge { display: inline-flex; align-items: center; gap: 3px; font-size: 11px; padding: 2px 6px; border-radius: 6px; border: 1px solid var(--line-2); color: var(--text); }
+.fx-badge svg { width: 11px; height: 11px; }
+.fx-badge.music svg { color: var(--accent); }
+.fx-badge.screen svg { color: var(--accent-2, var(--accent)); }
+.fx-badge.flashing { border-color: var(--warn); }
+.fx-badge.flashing svg { color: var(--warn); }
+.fx-star { position: absolute; right: 6px; top: 86px; width: 26px; height: 26px; border: 0; background: none; color: var(--muted); font-size: 17px; line-height: 1; cursor: pointer; border-radius: 6px; }
+.fx-star:hover, .fx-star:focus-visible { color: var(--text); background: var(--panel-2); }
+.fx-star.on { color: var(--warn); }
+.fx-side { border-left: 1px solid var(--line); overflow-y: auto; padding: 14px 16px; min-height: 0; }
+.fx-big { width: 100%; height: 170px; display: block; border-radius: 10px; background: #07090e; }
+.fx-side-head { margin: 10px 0 8px; }
+.fx-side-head h3 { margin: 0 0 2px; }
+.fx-set { display: flex; flex-direction: column; gap: 12px; }
+.fx-row { display: flex; flex-direction: column; gap: 6px; }
+.fx-lab { font-size: 13px; color: var(--muted); }
+.fx-slide { display: flex; align-items: center; gap: 10px; }
+.fx-slide input { flex: 1; min-width: 0; }
+.fx-val { min-width: 48px; text-align: right; font-variant-numeric: tabular-nums; font-size: 13px; }
+.fx-pals { display: flex; flex-wrap: wrap; gap: 5px; }
+.fx-pal { display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px 4px 4px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--text); font: inherit; font-size: 12px; cursor: pointer; }
+.fx-pal.on { border-color: var(--accent); background: rgba(var(--accent-rgb), .1); }
+.fx-sw { display: inline-block; width: 26px; height: 14px; border-radius: 4px; border: 1px solid rgba(255, 255, 255, .15); flex: none; }
+.fx-cols { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.fx-colour { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
+.fx-colour input[type=color], .fx-cc input[type=color] { width: 34px; height: 28px; padding: 0; border: 1px solid var(--line-2); border-radius: 6px; background: none; cursor: pointer; }
+.fx-cc { display: inline-flex; align-items: center; gap: 2px; }
+.fx-cc .ibtn { width: 22px; height: 22px; display: grid; place-items: center; }
+.fx-cc .ibtn svg { width: 12px; height: 12px; }
+.fx-foot { display: flex; align-items: center; gap: 10px; padding: 12px 18px; border-top: 1px solid var(--line); flex-wrap: wrap; }
+.fx-foot .small svg { width: 14px; height: 14px; vertical-align: -2px; }
+/* Lighting page: your rig, live */
+.stage canvas.fx-stage { height: 220px; }
+.stage-title { flex-wrap: wrap; align-items: center; }
+.stage-title .fx-open { margin-left: auto; }
+.fx-quick { display: flex; flex-wrap: wrap; gap: 6px; }
+.fx-quick .chip { background: none; font: inherit; font-size: 13px; }
+canvas.fx-layout { width: 100%; display: block; border-radius: 10px; cursor: grab; touch-action: none; }
+/* narrow (a small window, or big text): settings go under the tiles */
+@media (max-width: 860px) { .fx-hub { width: calc(100vw / var(--zoom, 1)); } }
+.fx-hub.fx-narrow .fx-body { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) minmax(0, 45%); }
+.fx-hub.fx-narrow .fx-side { border-left: 0; border-top: 1px solid var(--line); }
+.fx-hub.fx-narrow .fx-big { height: 90px; }
+.fx-hub.fx-narrow .fx-head h2 { font-size: 0; gap: 0; }
+.fx-hub.fx-narrow .fx-head h2 svg { width: 22px; height: 22px; }
+[data-theme="light"] .fx-hub-bg { background: rgba(20, 30, 50, .25); }
+[data-theme="contrast"] .fx-tile, [data-theme="contrast"] .fx-pal, [data-theme="contrast"] .fx-badge { border-width: 2px; }
+.fx-x { border: 1px solid var(--line-2); border-radius: 9px; background: var(--panel); color: var(--text); cursor: pointer; }
+.fx-x svg { width: 16px; height: 16px; }
+.fx-plist { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+.fx-plist .chip { background: none; font: inherit; font-size: 12px; }
+.fx-hub.fx-narrow .fx-big { display: none; }

@@ -21,9 +21,9 @@ from .core.changes import ChangeLog
 from .core import license as lic, licclient
 from .core.config import APP_VERSION, app_dir
 from .core.fans import PRESETS
-from .core import fx, gpuresults, gpusetup, gputune, ledmap, overlay, presentmon
+from .core import fxcat, fxpal, fxspace, gpuresults, gpusetup, gputune, overlay, presentmon
 from .core.lighting import ORDERS
-from .core.rgb import CORSAIR_LED_COUNTS, EFFECTS
+from .core.rgb import CORSAIR_LED_COUNTS
 from .core.stress import StressTest
 from .assistant.api_part import AssistantApiPart, AssistantChatPart
 from .assistant.history import History
@@ -59,6 +59,10 @@ class Api(AssistantApiPart, AssistantChatPart):
         self._crash_cache = None
         self._changes = ChangeLog()
         self._health = health.HealthStore()
+        try:                                       # Health Glow follows the PC Health dial's colour
+            app.light.fx.health_fn = lambda: (self._health.last or {}).get("state")
+        except Exception:  # noqa: BLE001
+            pass
         self._job = None
         self._big = None              # largest-files scan
         self._net = None              # internet speed test job
@@ -653,14 +657,16 @@ class Api(AssistantApiPart, AssistantChatPart):
         devs = e.device_list() if e.client else []
         return {"native_error": e.native_error, "status": "running" if e.client else ("paused" if e.paused else h.status), "msg": e.msg,
                 "error": h.error, "stats": dict(e.stats), "devices": devs, "state": e.L["state"],
-                "effects": [x for x in EFFECTS if x != "Off"] + ledmap.SPATIAL_EFFECTS + list(fx.EFFECTS) + ["Off"],
-                "palettes": list(fx.PALETTES),
+                "effects": fxcat.NAMES + ["Custom Paint", "Off"], "palettes": fxpal.NAMES,
+                "preview": e.fx.preview, "fx_settings": e.L.get("fx", {}), "custom_palette": e.L.get("custom_palette"),
+                "upgrade_note": e.L.get("upgrade_note"), "hub": e.L.get("hub") or {"favourites": [], "recent": []},
+                "notes": e.fx.notes(),
                 "fan_types": CORSAIR_LED_COUNTS, "orders": list(ORDERS), "exe": h.exe(), "port": h.port,
                 "own_drivers": bool(e.L.get("own_drivers")), "user_openrgb": h.using_user_copy,
                 "native_supported": __import__("riglab.core.devices", fromlist=["x"]).supported_list(),
                 "setup": [{"key": d["key"], "zone": z["name"]} for d in devs for z in d["zones"] if z.get("unconfirmed")],
                 "boot": boot_words(getattr(self._app, "lightwatch", None)),
-                "last_effect": e.L.get("last_effect") or "Rainbow sweep"}
+                "last_effect": e.L.get("last_effect") or "Rainbow Wave"}
 
     def light_live(self):
         """The colours each lighting device is showing right now (Home's 3D picture asks a few times a second)."""
@@ -706,14 +712,73 @@ class Api(AssistantApiPart, AssistantChatPart):
         return self.light_state()
 
     def light_set(self, state):
+        """Apply (and save) an effect and/or its settings. Older effect names are upgraded. Logged with Undo."""
+        state = dict(state or {})
         before = dict(self._light.L["state"])
-        if (state or {}).get("effect") == "Off" and before.get("effect") not in (None, "Off"):
+        if state.get("effect") is not None:
+            state["effect"] = fxcat.resolve(state["effect"])[0]
+        if state.get("effect") == "Off" and before.get("effect") not in (None, "Off"):
             self._light.L["last_effect"] = before.get("effect")     # so "Lights on" on Home brings it back
         self._light.set_state(**state)
         after = dict(self._light.L["state"])
+        name = after.get("effect")
+        if name in fxcat.NAMES:                                       # the Hub's "Recently used"
+            hub = self._light.L.setdefault("hub", {"favourites": [], "recent": []})
+            hub["recent"] = [name] + [n for n in hub.get("recent", []) if n != name][:11]
         if after != before:
-            self._log("lighting", f"Lights: {after.get('effect', 'changed')}", before={"state": before}, after={"state": after}, merge="lighting")
+            self._log("lighting", f"Lights: {name or 'changed'}", before={"state": before}, after={"state": after}, merge="lighting")
+            self._cfg.save()
         return True
+
+    def light_preview(self, state=None):
+        """Try an effect (or settings) live on every device without saving - the Effects Hub. None = cancel."""
+        if state is not None and state.get("effect") is not None:
+            state = dict(state, effect=fxcat.resolve(state["effect"])[0])
+        p = self._light.fx.set_preview(state)
+        return {"ok": True, "preview": p}
+
+    def light_favourite(self, name, on=True):
+        """Star or unstar an effect in the Hub."""
+        if name not in fxcat.NAMES:
+            return {"ok": False}
+        hub = self._light.L.setdefault("hub", {"favourites": [], "recent": []})
+        fav = [n for n in hub.get("favourites", []) if n != name]
+        hub["favourites"] = ([name] + fav) if on else fav
+        self._cfg.save()
+        return {"ok": True, "favourites": hub["favourites"]}
+
+    def light_note_seen(self):
+        """The 'your old effect was upgraded' message has been read."""
+        self._light.L.pop("upgrade_note", None)
+        self._cfg.save()
+        return True
+
+    def light_space(self):
+        """Where every light sits in the shared space (Lighting -> Layout, Advanced view)."""
+        devs = [d for d in self._light.device_list() if d["settings"]["enabled"]]
+        names = {d["key"]: d["name"] for d in devs}
+        out = []
+        for p in fxspace.pieces(devs, self._light.L.get("space")):
+            c = fxspace.centre(p)
+            out.append({"id": p["id"], "key": p["key"], "name": names.get(p["key"], p["key"]), "zone": p["zone"],
+                        "role": p["role"], "shape": p["shape"], "count": p["count"], "x": c[0], "y": c[1], "z": c[2],
+                        "moved": bool(p.get("moved"))})
+        return {"pieces": out}
+
+    def light_space_save(self, moved=None):
+        """Save dragged positions {piece id: {x, y, z}}; None puts everything back where RigLab placed it."""
+        before = dict(self._light.L.get("space") or {})
+        clean = {}
+        for k, v in (moved or {}).items():
+            try:
+                clean[str(k)] = {c: max(-3.0, min(3.0, float(v[c]))) for c in "xyz"}
+            except (TypeError, ValueError, KeyError):
+                continue
+        self._light.L["space"] = clean
+        self._log("lighting", "Moved lights in the layout" if clean else "Put the light layout back to normal",
+                  before={"space": before}, after={"space": clean}, merge="light_space")
+        self._cfg.save()
+        return self.light_space()
 
     def light_device(self, key, settings):
         ds = self._light.dev_settings(key)
@@ -771,8 +836,7 @@ class Api(AssistantApiPart, AssistantChatPart):
         return self.light_state()
 
     def light_map(self):
-        return {"fixtures": self._light.fixtures(), "paint": self._light.L.get("paint", {}),
-                "effects": ledmap.SPATIAL_EFFECTS}
+        return {"fixtures": self._light.fixtures(), "paint": self._light.L.get("paint", {})}
 
     def light_map_save(self, fixtures):
         self._light.L["map"] = fixtures
@@ -1438,6 +1502,10 @@ class Api(AssistantApiPart, AssistantChatPart):
     # ------------------------------------------------------------------ change history
     def _log(self, kind, title, before=None, after=None, undo=True, source="you", risk="Low", detail="", ok=True, merge=None):
         try:
+            self._light.fx.pulse()                 # Energy Shield: a ripple whenever something happens
+        except Exception:  # noqa: BLE001
+            pass
+        try:
             return self._changes.add(kind, title, before, after, undo=undo, source=source, risk=risk, detail=detail, ok=ok, merge=merge)
         except Exception:  # noqa: BLE001
             log.exception("change history")
@@ -1492,6 +1560,8 @@ class Api(AssistantApiPart, AssistantChatPart):
                     raise RuntimeError("The graphics card didn't accept the reset")
             elif k == "lighting":
                 self._light.set_state(**b["state"])
+            elif k == "light_space":
+                self._light.L["space"] = b.get("space") or {}
             elif k == "light_device":
                 self._light.set_device(b["key"], **b["settings"])
             elif k == "settings":

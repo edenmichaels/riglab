@@ -1,6 +1,6 @@
 /* The 3D lighting preview on Home (3.15, looks added in 3.16). Draws the model described by rigmodel.js with
    three.js (MIT) in one of seven looks (rig3d_looks.js) and always copies the real current lighting on its RGB
-   parts, using the same effectFrame() the Lighting page uses. Desktop or laptop is detected, never chosen.
+   parts, drawn by FxLib (the same engine as the Effects Hub). Desktop or laptop is detected, never chosen.
    Keyboards, speakers and mice aren't drawn: they're listed beside the picture with a live light bar each.
 
    Everything is built from simple shapes in code - original, low-detail, no brand logos, no imported models.
@@ -181,14 +181,17 @@ class RigScene {
   paint(t) {
     const T = this.T, st0 = this.style, L = this.light, st = (L && L.state) || {}, parts = this.model.parts || {};
     const on = L && L.status === "running" && st.effect && st.effect !== "Off";
-    const c1 = hexToRgb(st.color || "#00c8ff"), c2 = hexToRgb(st.color2 || "#ff00a0");
-    const sp = st.speed || 1, br = st.brightness ?? 1;
-    const cpu = (((App.snap || {}).summary || {}).cpu_temp) ?? 50;
     const live = this.live && performance.now() - this.live.at < 1500 ? this.live.parts : null;
+    // no live colours (lighting starting, preview mode): draw the effect from the same shared space as the engine
+    let sim = null;
+    if (on && !live && typeof FxLib !== "undefined") {
+      this.fxClock ||= FxLib.clock();
+      const counts = Object.fromEntries(Object.entries(this.leds).map(([p, l]) => [p, l.length]));
+      try { sim = FxLib.partColours(st, counts, this.fxClock(st)); } catch { sim = null; }
+    }
     const frame = (part, n) => {
       if (live && live[part] && live[part].length) return RigModel.spread(live[part], n);   // the real colours, right now
-      if (!on || typeof effectFrame !== "function") return null;
-      try { return effectFrame(st.effect, t, n, c1, c2, sp, br, cpu, "rig3d-" + part); } catch { return null; }
+      return sim && sim[part] ? RigModel.spread(sim[part], n) : null;
     };
     const idle = new T.Color(st0.edges ? st0.edges.idle : 0x2a2f3a), sum = [0, 0, 0], col = new T.Color();
     let n = 0;

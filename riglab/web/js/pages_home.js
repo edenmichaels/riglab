@@ -6,7 +6,7 @@
 "use strict";
 
 const MAIN_PRESETS = ["gaming", "balanced", "quiet", "power_saver"];
-const QUICK_EFFECTS = ["Static", "Breathing", "Rainbow sweep", "Wave", "Colour cycle"];
+const QUICK_EFFECTS = ["Static Colour", "Breathing", "Rainbow Wave", "Aurora", "Colour Cycle"];
 
 App.pages.home = {
   render(el) {
@@ -147,6 +147,7 @@ App.pages.home = {
       LightPreview.mode === "2d" && !/didn't load|can't show/.test(LightPreview.why)
         ? h("button.linkbtn", { onclick: (e) => { e.stopPropagation(); Rig3D.force(true); LightPreview.tooSlow = false; this.mountPreview(); } }, "Show 3D anyway") : null));
   },
+  hubClosed() { this.loadLight(); },
   async loadLight() {
     let st = null;
     try { st = await App.api.light_state(); } catch { st = null; }
@@ -161,15 +162,19 @@ App.pages.home = {
       h("div", h("div.home-eff-name", on ? safe(eff) : running ? "Lights off" : "Lighting not running"),
         h("div.small.muted", running ? `${n} device${n === 1 ? "" : "s"}` : (st && (st.msg || st.error)) || "Open Lighting to start it.")),
       running ? switchEl(!!on, async (v) => {
-        try { await App.api.light_set({ effect: v ? (st.last_effect || "Rainbow sweep") : "Off" }); } catch (e) { toast(String(e), true); }
+        try { await App.api.light_set({ effect: v ? (st.last_effect || "Rainbow Wave") : "Off" }); } catch (e) { toast(String(e), true); }
         this.loadLight();
       }) : null);
     const avail = new Set((st && st.effects) || QUICK_EFFECTS);
-    this.effects.replaceChildren(...(running ? QUICK_EFFECTS.filter(e => avail.has(e)).map(e =>
+    const favs = ((st && st.hub && st.hub.favourites) || []).filter(e => avail.has(e));
+    const quick = [...new Set([...favs, ...QUICK_EFFECTS])].filter(e => avail.has(e)).slice(0, 6);
+    this.effects.replaceChildren(...(running ? quick.map(e =>
       h("button.chip" + (e === eff ? ".on" : ""), { "aria-pressed": e === eff, onclick: async () => {
+        if (typeof FxLib !== "undefined" && FxLib.BY_NAME[e] && FxLib.BY_NAME[e].flashing && !(await fxFlashWarning(e))) return;
         try { await App.api.light_set({ effect: e }); } catch (x) { toast(String(x), true); }
         this.loadLight();
-      } }, e)) : []), running ? h("button.chip", { onclick: () => go("lighting") }, "More…") : "");
+      } }, favs.includes(e) ? "★ " + e : e)) : []),
+      running ? h("button.chip.primary", { onclick: () => EffectsHub.open() }, icon("light"), "Effects…") : "");
   },
   /* preview mode only: switch between a few made-up PCs to see the model change */
   drawDemoPick() {

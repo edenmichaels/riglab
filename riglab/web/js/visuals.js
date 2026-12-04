@@ -137,13 +137,13 @@ const RigPreview = {
   },
   frame(t) {
     const L = this.light, st = (L && L.state) || {};
-    if (!L || L.status === "paused" || !st.effect || typeof effectFrame !== "function") return;
-    const c1 = hexToRgb(st.color || "#00c8ff"), c2 = hexToRgb(st.color2 || "#ff00a0"), sp = st.speed || 1, br = st.brightness ?? 1;
-    const cpu = (((App.snap || {}).summary || {}).cpu_temp) ?? 50;
+    if (!L || L.status === "paused" || !st.effect || typeof FxLib === "undefined") return;
+    this.fxClock ||= FxLib.clock();
+    let all = {};
+    try { all = FxLib.partColours(st, Object.fromEntries(RIG_PARTS.map(([p, , n]) => [p, n])), this.fxClock(st)); } catch { all = {}; }
     const avg = [0, 0, 0]; let n = 0;
-    for (const [part, , leds] of RIG_PARTS) {
-      let cols;
-      try { cols = effectFrame(st.effect, t, leds, c1, c2, sp, br, cpu, "rig-" + part); } catch { cols = Array(leds).fill(c1); }
+    for (const [part] of RIG_PARTS) {
+      const cols = all[part] || [[0, 0, 0]];
       const els = this.svg.querySelectorAll(`[data-part="${part}"]`);
       els.forEach((e, i) => {
         const c = cols[Math.floor((i / Math.max(1, els.length)) * cols.length)] || [0, 0, 0];

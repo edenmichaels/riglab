@@ -6,6 +6,11 @@ on:
   push:
     tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      test_build:
+        description: "Test build for a tester (everything unlocked, unlimited RigLab Assistant). Never sold or published."
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -62,6 +67,7 @@ jobs:
           SIGN_PFX_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
           SIGN_COMMAND: ${{ secrets.SIGN_COMMAND }}
           RIGLAB_COMMERCIAL: ${{ vars.RIGLAB_COMMERCIAL }}
+          RIGLAB_TEST_KEY: ${{ github.ref_type != 'tag' && inputs.test_build && secrets.TESTER_KEY || '' }}
         shell: pwsh
         run: |
           if ($env:CERT) {
@@ -111,7 +117,7 @@ jobs:
       - name: Upload installer
         uses: actions/upload-artifact@v4
         with:
-          name: RigLab-Setup-${{ steps.ver.outputs.version }}
+          name: ${{ github.ref_type != 'tag' && inputs.test_build && 'RigLab-TEST-Setup' || 'RigLab-Setup' }}-${{ steps.ver.outputs.version }}
           path: |
             Installer/RigLab-Setup-*
             Installer/update.json

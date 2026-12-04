@@ -165,7 +165,21 @@ def lighting(ctx) -> dict:
     return {"status": st.get("status"), "effect": (st.get("state") or {}).get("effect"), "state": st.get("state"),
             "devices": [{"key": d.get("key"), "name": d.get("name") or d.get("key"), "type": d.get("type"),
                          "leds": sum(int(z.get("leds") or 0) for z in d.get("zones") or [])} for d in st.get("devices") or []],
-            "effects": (st.get("effects") or [])[:40], "message": st.get("msg") or st.get("error")}
+            "effects": _effects_by_category(st.get("effects") or []), "message": st.get("msg") or st.get("error")}
+
+
+def _effects_by_category(names) -> dict | list:
+    """All 70 effects grouped the way the Effects Hub shows them (with 'flashing' marked), so the AI can pick well."""
+    try:
+        from ..core import fxcat
+    except Exception:  # noqa: BLE001
+        return list(names)
+    out: dict = {}
+    for n in names:
+        e = fxcat.BY_NAME.get(n)
+        cat = e["category"] if e else "Other"
+        out.setdefault(cat, []).append(n + (" (flashing)" if e and e["flashing"] else ""))
+    return out
 
 
 def tweaks(ctx) -> dict:

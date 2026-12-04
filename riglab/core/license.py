@@ -44,6 +44,15 @@ PUBLIC_KEYS: list[str] = ["fueIVy+4A4oNiC5u/qdMeNckC1dSk64nlZM71Ybh7Xk="]
 PLAN_FREE, PLAN_TRIAL, PLAN_SUB, PLAN_LIFETIME = "free", "trial", "subscription", "lifetime"
 PLAN_DEVELOPER = "developer"           # Eden's own builds (config.EDITION = "developer"): everything unlocked
 
+
+def test_key() -> str:
+    """Tester build: riglab/testbuild.json is only put in by the "Test build" run of the Release workflow.
+    Its key unlocks everything here and tells Eden's server to give unlimited RigLab Assistant chats."""
+    try:
+        return str(json.loads((Path(__file__).resolve().parent.parent / "testbuild.json").read_text("utf-8")).get("key") or "")
+    except (OSError, ValueError, AttributeError):
+        return ""
+
 # ----------------------------------------------------------------------------- features
 # The Free / Pro split lives in ONE file: riglab/tiers.json (plain JSON, so it's easy to read and change).
 # If the file is ever missing or damaged, RigLab still starts with this built-in copy (never a crash).
@@ -215,6 +224,8 @@ def evaluate(token: str | None, *, now: float | None = None, this_machine: str |
     if not keys:                               # licensing not switched on in this build (no server key yet)
         return Entitlements("unlocked", "active", ALWAYS_FREE | FREE | PRO,
                             message="Licensing isn't switched on in this build - everything is unlocked")
+    if public_keys is None and test_key():     # tester build: no limits
+        return Entitlements("unlocked", "active", ALWAYS_FREE | FREE | PRO, message="Test build - everything is unlocked")
     if not token:
         return _free()
     now = time.time() if now is None else now

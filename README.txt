@@ -1,5 +1,12 @@
-RigLab 3.17.4
+RigLab 3.18.0
 =============
+
+NEW IN 3.18.0
+  - 70 new lighting effects, all RigLab's own, in an Effects Hub: click Effects on the Lighting page or on Home.
+    Search ("calm", "music", "fire"), star your favourites, and try any effect on your lights before you keep it.
+  - Effects now flow across all your devices as one picture, and stay smooth on every device - no flicker.
+  - Music effects, temperature and load colours, Screen Ambient and Time of Day react to your PC.
+  - Your old effect is upgraded to the closest new one automatically, with your colours kept.
 
 NEW IN 3.17.4
   - The 3D PC now stands on a desk in a futuristic studio. Pick from 7 desks in Customise (glass, carbon fibre,

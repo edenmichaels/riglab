@@ -120,7 +120,7 @@ def test_looks_stay_light_and_built_in_code():
     assert 'add("js/rig3d_looks.js")' in scene and 'add("js/vendor/three.js")' in scene   # only loaded for the 3D picture
     assert "Math.min(window.devicePixelRatio || 1, 1.25)" in scene
     # the lights always come from the real lighting state - there is no effect picker in the 3D picture
-    assert "effectFrame(st.effect" in scene and "light_state" in scene
+    assert "FxLib.partColours(st" in scene and "light_state" in scene          # 3.18: the same engine as the Hub
     # keyboards, speakers and mice are never built into the 3D scene
     assert "per.keyboard" not in looks and '"speakers"' not in looks.replace('led("speakers"', "")
 
