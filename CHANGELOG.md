@@ -3,6 +3,34 @@
 Version numbers: MAJOR.MINOR.PATCH. MINOR for new features (like 3.13), PATCH for fixes only (3.13.1).
 The full plain-English notes for each version are in README.txt ("NEW IN ...") and are what the update screen shows.
 
+## 3.18.0 - New lighting effects and the Effects Hub
+- **70 new effects, all RigLab's own code** (clean-room, from the general idea and standard maths only), in six
+  groups: Smooth & Ambient, Motion & Flow, Nature & Elements, Energy & Sci-Fi, Reactive and Simple.
+  See docs/LIGHTING-EFFECTS.md
+- **Licence clean-up:** the old effect pack (fx.py / fx.js, "in the style of WLED / FastLED demos", with FastLED-style
+  names) and the older effect lists were removed. No WLED, FastLED or OpenRGB code or palette tables remain.
+  A test keeps it that way
+- **Effects Hub:** a big pop-out picker from Lighting and Home with category tabs, Favourites (☆), Recently used,
+  search by name or mood, live tiles, and badges ("Reacts to music", "Uses screen", "Flashing"). Settings sit
+  beside the tiles. Clicking a tile tries it on your lights and the 3D PC; Apply keeps it (Change history,
+  Undo); Cancel or Esc goes back. Flashing effects warn first
+- **Smooth everywhere:** one shared clock (real time x speed), a steady 60 frames a second, each device at its safe
+  rate with smoothing in between, colour correction with a soft toe, crossfades when you switch, motion blur at
+  high speed, and few-LED devices (speakers, one-zone keyboards) showing a smooth patch, never random flicker.
+  An automated flicker check covers every effect
+- **One shared space:** every LED of every device has a place round your PC (fans on the case, keyboard and speakers
+  on the desk), so waves really travel from device to device. Drag lights to new places under Lighting -> Layout
+  (Advanced view). Colour correction per device under Devices & setup
+- **20 new palettes** plus a Custom palette builder (2-5 colours). Every setting previews instantly and is saved per
+  effect. Simple view shows the basic controls; Advanced view adds each effect's own (size, trails, sensitivity,
+  temperature range...)
+- **Reactive effects:** music (RigLab listens to your PC's sound output on Windows, nothing is recorded), CPU or GPU
+  temperature and load, the PC Health colour, Screen Ambient (pauses on protected video) and the time of day.
+  Energy Shield ripples whenever something happens in RigLab
+- **Upgrades:** saved effects from 3.17 and earlier move to the closest new one, keeping your colours, and RigLab
+  says so once ("Your old effect 'X' has been upgraded to 'Y'"). Profiles, presets, Undo and "reapply the last
+  effect" all keep working. The assistant knows all 70 effects (and can't switch on flashing ones by itself)
+
 ## 3.17.4 - A futuristic 3D PC on a desk
 - The 3D PC stands on a desk again, in a futuristic studio: a backdrop that's bright at the top and dark at the
   bottom, with a soft beam of light coming down onto the desk. Seven desks to pick in Customise: Smoked glass

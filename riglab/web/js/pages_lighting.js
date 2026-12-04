@@ -1,30 +1,7 @@
-/* Lighting: device list | effect gallery + live preview | colour panel */
+/* Lighting: device list | your rig, live, with the Effects Hub button | the effect's settings.
+   3.18: effects come from the Effects Hub (effects_hub.js) and are drawn by FxLib (fxlib.js). */
 "use strict";
 
-const EFFECT_INFO = {
-  "Static": ["One solid colour", 1],
-  "Breathing": ["Slow fade in and out", 1],
-  "Spectrum cycle": ["Every LED shifts through the rainbow together", 0],
-  "Rainbow wave": ["A rainbow flowing across the LEDs", 0],
-  "Colour wave": ["Your two colours rolling across", 2],
-  "Gradient": ["A smooth blend from colour 1 to colour 2", 2],
-  "Twinkle": ["Sparkles of colour 2 over a dim colour 1", 2],
-  "Strobe": ["Fast flashes", 1],
-  "Temperature reactive": ["Blue when cool, red when hot (CPU temp)", 0],
-  "Load reactive": ["Green at idle, red at full CPU load", 0],
-  "Off": ["Lights out", 0],
-  "Spin": ["A rainbow spinning around every fan", 0],
-  "Comet": ["A bright dot racing around each fan", 2],
-  "Rainbow sweep": ["A rainbow sweeping across all your fans", 0],
-  "Colour sweep": ["Your two colours sweeping across the fans", 2],
-  "Fan cycle": ["Each fan its own colour, slowly cycling", 0],
-  "Breathing wave": ["Fans breathe one after another", 1],
-  "Custom paint": ["Your own design, LED by LED (LED map)", 1],
-};
-const FX_USES = { "Larson scanner": 1, "Meteor": 1, "Candle": 1, "Heartbeat": 1, "Dissolve": 2, "Rain": 1 };
-for (const [name, [, desc]] of Object.entries(FX)) EFFECT_INFO[name] = [desc, FX_USES[name] ?? 0, "pack"];
-const SPATIAL = new Set(["Spin", "Comet", "Rainbow sweep", "Colour sweep", "Fan cycle", "Breathing wave", "Custom paint"]);
-const ANIMATED = new Set([...Object.keys(FX), "Breathing", "Spectrum cycle", "Rainbow wave", "Colour wave", "Twinkle", "Strobe", "Spin", "Comet", "Rainbow sweep", "Colour sweep", "Fan cycle", "Breathing wave"]);
 const DEV_ICONS = { Motherboard: "board", Dram: "ram", Gpu: "gpu", Cooler: "fan", Ledstrip: "strip", Keyboard: "keyboard", Mouse: "mouse",
   Mousemat: "mouse", Headset: "sound", Speaker: "sound", Light: "light", Virtual: "light" };
 const SWATCHES = ["#ff0000", "#ff5a00", "#ffb000", "#fff200", "#7dff00", "#00ff6a", "#00ffd5", "#00c8ff",
@@ -46,47 +23,6 @@ function rgbToHsv([r, g, b]) {
 }
 const lerpC = (a, b, t) => a.map((x, i) => x + (b[i] - x) * Math.max(0, Math.min(1, t)));
 const scaleC = (c, k) => c.map(v => v * k);
-function tempColor3(t) { const k = Math.max(0, Math.min(1, ((t ?? 40) - 40) / 45)); return hsvToRgb(0.66 * (1 - k), 1, 1); }
-function twinkle(i, t, sp) { const ph = Math.abs(Math.sin(i * 12.9898) * 43758.5453) % 1; const x = (t * sp * 0.6 + ph) % 1; return x < 0.3 ? Math.max(0, 1 - Math.abs(x - 0.15) / 0.15) : 0; }
-
-function effectFrame(eff, t, n, c1, c2, sp, br, value, key = "stage") {
-  if (FX[eff]) { const o = App.pages.lighting.o || {}; return fxFrame(eff, key, t, n, c1, c2, sp, br, o.intensity, o.palette); }
-  if (SPATIAL.has(eff)) {   // preview as one fan ring laid out flat
-    const out = [...Array(n)].map((_, k) => spatialColor(eff, t, 0, 3, k, n, k / n, c1, c2, sp, null));
-    return br < 0.999 ? out.map(c => scaleC(c, br)) : out;
-  }
-  let out;
-  switch (eff) {
-    case "Off": out = Array(n).fill([0, 0, 0]); break;
-    case "Breathing": { const k = (Math.sin(t * sp * 2) + 1) / 2; out = Array(n).fill(scaleC(c1, 0.05 + 0.95 * k * k)); break; }
-    case "Spectrum cycle": out = Array(n).fill(hsvToRgb(t * sp * 0.1, 1, 1)); break;
-    case "Rainbow wave": out = [...Array(n)].map((_, i) => hsvToRgb(t * sp * 0.15 + i / n, 1, 1)); break;
-    case "Colour wave": out = [...Array(n)].map((_, i) => lerpC(c2, c1, (Math.sin(t * sp * 2 - i / n * Math.PI * 2) + 1) / 2)); break;
-    case "Gradient": out = [...Array(n)].map((_, i) => lerpC(c1, c2, i / Math.max(1, n - 1))); break;
-    case "Twinkle": out = [...Array(n)].map((_, i) => lerpC(scaleC(c1, 0.08), c2, twinkle(i, t, sp))); break;
-    case "Strobe": out = Array(n).fill((t * sp * 4) % 1 < 0.15 ? c1 : [0, 0, 0]); break;
-    case "Temperature reactive": out = Array(n).fill(tempColor3(value?.temp)); break;
-    case "Load reactive": out = Array(n).fill(lerpC([0, 255, 60], [255, 0, 0], (value?.load ?? 0) / 100)); break;
-    default: out = Array(n).fill(c1);
-  }
-  return br < 0.999 ? out.map(c => scaleC(c, br)) : out;
-}
-
-// per-LED colour for map effects - mirrors riglab/core/ledmap.py
-function spatialColor(eff, t, fi, nf, k, n, gx, c1, c2, sp, paintHex) {
-  const ang = k / Math.max(1, n);
-  switch (eff) {
-    case "Spin": return hsvToRgb(ang + t * sp * 0.5, 1, 1);
-    case "Comet": { const head = (t * sp * 0.8 + fi * 0.13) % 1, d = ((head - ang) % 1 + 1) % 1, k2 = Math.max(0, 1 - d * 4) ** 2; return lerpC(scaleC(c2, 0.06), c1, k2); }
-    case "Rainbow sweep": return hsvToRgb(gx * 0.8 - t * sp * 0.2, 1, 1);
-    case "Colour sweep": return lerpC(c1, c2, (Math.sin(2 * Math.PI * (gx - t * sp * 0.3)) + 1) / 2);
-    case "Fan cycle": return hsvToRgb(fi / Math.max(1, nf) + t * sp * 0.1, 1, 1);
-    case "Breathing wave": { const kk = ((Math.sin(t * sp * 2 - fi * 0.8) + 1) / 2) ** 2; return scaleC(c1, 0.06 + 0.94 * kk); }
-    case "Custom paint": return paintHex ? hexToRgb(paintHex) : c1;
-  }
-  return c1;
-}
-
 function drawLeds(canvas, cols, { glow = true, gap = 0.35, round = true } = {}) {
   const [ctx, w, hh] = fitCanvas(canvas);
   ctx.fillStyle = "#05060a"; ctx.fillRect(0, 0, w, hh);
@@ -158,7 +94,7 @@ App.pages.lighting = {
   async load() {
     const st = await App.api.light_state();
     this.st = st;
-    if (!this.o) this.o = Object.assign({ slot: 0 }, st.state);
+    if (!this.o) this.o = Object.assign({}, st.state);
     this.drawStatus();
     if (st.status !== "running") return this.renderNotRunning(st);
     if (!st.devices.length) return this.renderNoDevices();
@@ -206,7 +142,8 @@ App.pages.lighting = {
   },
   renderMain() {
     const st = this.st, o = this.o;
-    this.viewChips.replaceChildren(...[["effects", "Effects"], ["map", "LED map & paint"], ["devices", "Devices & setup"]].map(([k, l]) =>
+    if (this.view === "layout" && isSimple()) this.view = "effects";
+    this.viewChips.replaceChildren(...[["effects", "Effects"], ...(isSimple() ? [] : [["layout", "Layout"]]), ["map", "LED map & paint"], ["devices", "Devices & setup"]].map(([k, l]) =>
       h("div.chip" + (this.view === k ? ".on" : ""), { onclick: () => { this.view = k; this.wiz = null; this.renderMain(); } }, l)));
     const setup = st.setup || [];
     const nerr = st.native_error ? banner("bad", "alert", "<b>Direct USB:</b> " + st.native_error) : null;
@@ -224,44 +161,45 @@ App.pages.lighting = {
     const left = h("div.stack",
       h("div.card", { style: { padding: "14px" } }, h("div.row", { style: { marginBottom: "8px", padding: "0 4px" } }, h("h3", { style: { margin: 0 } }, "Devices"), h("div.spacer"),
         h("span.small.muted", "in sync")), this.devList,
-        h("div.small.faint", { style: { marginTop: "10px", padding: "0 4px" } }, "Every switched-on device runs the same effect from one clock. Fine-tune counts, colour order and brightness under Devices & setup.")));
-    this.stageName = h("span.eff"); this.stageSub = h("span.muted"); this.stageCv = h("canvas");
-    this.gallery = h("div.effects");
+        h("div.small.faint", { style: { marginTop: "10px", padding: "0 4px" } }, "Every switched-on device is part of one picture round your PC, so a wave really travels from the case to your keyboard. Fine-tune counts, colour order and brightness under Devices & setup.")));
+    // ---- centre: your rig, live
+    const devs = st.devices.filter(d => d.settings.enabled);
+    this.space = FxLib.space(FxLib.pieces(devs));
+    this.clock = FxLib.clock();
+    this.stageName = h("span.eff"); this.stageSub = h("span.muted"); this.stageCv = h("canvas.fx-stage");
+    this.quick = h("div.fx-quick");
     const centre = h("div.stack", { style: { gap: "16px" } },
-      h("div.stage", h("div.stage-title", this.stageName, this.stageSub), this.stageCv),
-      h("div.card", cardHead("Effects", "light"), this.gallery));
-    this.slotTabs = h("div.color-tabs");
-    this.wheel = colorWheel(o.slot ? o.color2 : o.color, hex => this.setColor(hex, false));
-    this.hex = h("input", { type: "text", maxLength: 7, onchange: e => { const v = e.target.value.trim(); if (/^#?[0-9a-f]{6}$/i.test(v)) this.setColor(v[0] === "#" ? v : "#" + v, true); } });
-    this.cur = h("div.cur");
-    this.swatches = h("div.swatches", SWATCHES.map(c => h("div.sw", { style: { background: c }, title: c, onclick: () => this.setColor(c, true) })));
-    this.recent = h("div.swatches");
-    this.speedRow = sliderRow("Speed", 0.2, 5, o.speed, 0.1, "×", v => { o.speed = v; this.changed(); });
-    o.intensity ??= 0.5; o.palette ||= "Your colours";
-    this.intRow = sliderRow("Intensity", 0, 100, Math.round(o.intensity * 100), 1, "%", v => { o.intensity = v / 100; this.changed(); });
-    this.palSw = h("canvas", { style: { width: "100%", height: "14px", borderRadius: "6px", display: "block", marginTop: "6px" } });
-    this.palSel = h("select", { style: { width: "100%" }, onchange: e => { o.palette = e.target.value; this.drawPalette(); this.changed(); } },
-      (st.palettes || ["Your colours"]).map(p => h("option", { selected: o.palette === p }, p)));
-    this.palBox = h("div", { style: { marginTop: "14px" } }, h("div.small.muted", { style: { marginBottom: "6px" } }, "Palette"), this.palSel, this.palSw);
-    const right = h("div.card", { style: { padding: "16px" } },
-      h("h3", { style: { marginBottom: "12px" } }, "Colour"),
-      this.slotTabs, h("div.wheel-wrap", this.wheel),
-      h("div.hexrow", this.cur, this.hex),
-      h("div.small.muted", { style: { margin: "14px 0 8px" } }, "Presets"), this.swatches,
-      h("div.small.muted", { style: { margin: "14px 0 8px" } }, "Recent"), this.recent,
-      h("div.stack.mt", { style: { gap: "14px" } },
-        sliderRow("Brightness", 5, 100, Math.round(o.brightness * 100), 1, "%", v => { o.brightness = v / 100; this.changed(); }),
-        this.speedRow, this.intRow),
-      this.palBox,
-      h("div.small.faint", { style: { marginTop: "12px" } }, "Changes go to every LED instantly."));
+      h("div.stage", h("div.stage-title", this.stageName, this.stageSub,
+        h("button.btn.primary.fx-open", { onclick: () => EffectsHub.open() }, icon("light"), "Effects")), this.stageCv),
+      h("div.card", cardHead("Quick picks", "star"), this.quick,
+        h("div.small.faint.mt", "Your favourites and the effects you used last. Open Effects for all 70, with search.")));
+    // ---- right: the effect's own settings (changes apply straight away; Undo is in Change history)
+    this.setBox = h("div");
+    const right = h("div.card", { style: { padding: "16px" } }, h("h3", { style: { marginBottom: "8px" } }, "Effect settings"), this.setBox,
+      h("div.small.faint", { style: { marginTop: "12px" } }, "Changes go to every LED straight away and are saved for this effect."));
     if (this.view === "map") { this.mapView = ledMapView(this); centre.replaceChildren(this.mapView.el); } else this.mapView = null;
-    this.body.replaceChildren(...[nerr, warn, h("div.light-layout", left, centre, right)].filter(Boolean));
-    this.drawDevices(); this.drawGallery(); this.drawSlots(); this.syncColorUI(); this.drawRecent();
+    if (this.view === "layout") { this.layoutView = fxLayoutView(this); centre.replaceChildren(this.layoutView.el); } else this.layoutView = null;
+    const note = st.upgrade_note ? banner("info", "info", `Your old effect '<b>${fxEsc(st.upgrade_note.old)}</b>' has been upgraded to '<b>${fxEsc(st.upgrade_note.new)}</b>'.`,
+      h("button.btn.sm", { onclick: async () => { await App.api.light_note_seen(); st.upgrade_note = null; this.renderMain(); } }, "OK")) : null;
+    this.body.replaceChildren(...[note, nerr, warn, h("div.light-layout", left, centre, right)].filter(Boolean));
+    this.drawDevices(); this.drawEffect();
     this.animate();
   },
+  /* the current effect: name, quick picks and its settings */
+  drawEffect() {
+    const o = this.o, e = FxLib.BY_NAME[o.effect] || {};
+    this.stageName.textContent = o.effect;
+    this.stageSub.textContent = e.desc || "";
+    const hub = this.st.hub || {}, names = [...new Set([...(hub.favourites || []), ...(hub.recent || []), "Rainbow Wave", "Aurora", "Static Colour", "Breathing"])].filter(n => FxLib.BY_NAME[n]).slice(0, 8);
+    this.quick.replaceChildren(...names.map(n => h("button.chip" + (n === o.effect ? ".on" : ""), { "aria-pressed": n === o.effect,
+      onclick: async () => { if (FxLib.BY_NAME[n].flashing && !(await fxFlashWarning(n))) return; await this.setState(Object.assign({}, FxLib.defaults(n), (this.st.fx_settings || {})[n] || {}, { effect: n }), true); this.renderMain(); } },
+      (hub.favourites || []).includes(n) ? "★ " : "", n)));
+    this.setBox.replaceChildren(fxSettings(o, (patch) => { Object.assign(o, patch); this.changed(); }, { custom: this.st.custom_palette }));
+  },
+  hubClosed() { this.o = null; this.load(); },
   drawDevices() {
     this.devList.replaceChildren(...this.st.devices.map(d => {
-      const cv = h("canvas"); d._cv = cv;
+      const cv = h("canvas"); d._cv = cv;                       // filled by animate() with this device's colours
       return h("div.dev", { onclick: (e) => { if (e.target.closest(".switch")) return; this.view = "devices"; this.wiz = null; this.focus = d.key; this.renderMain(); } },
         h("div.icon-badge", icon(DEV_ICONS[d.type] || "light")),
         h("div", h("div.name", d.name), h("div.meta", `${d.type} · ${d.leds} LEDs`, d.zones.some(z => z.unconfirmed) ? h("span.pill.info", { style: { marginLeft: "6px" } }, "confirm LEDs") : null)),
@@ -277,7 +215,7 @@ App.pages.lighting = {
       const s = d.settings, set = async (k, v) => { s[k] = v; this.st = await App.api.light_device(d.key, { [k]: v }); };
       return h("div.card" + (this.focus === d.key ? ".sel" : ""), { style: { padding: "16px" } },
         h("div.row", h("div.icon-badge", icon(DEV_ICONS[d.type] || "light")),
-          h("div", { style: { flex: 1, minWidth: 0 } }, h("h3", { style: { margin: 0 } }, d.name), h("div.small.muted", `${d.type}${d.vendor ? " · " + d.vendor : ""} · ${d.leds} LEDs · ${d.zones.length} zone${d.zones.length === 1 ? "" : "s"}${d.wireless ? " · wireless (≤10 updates/s)" : ""}`),
+          h("div", { style: { flex: 1, minWidth: 0 } }, h("h3", { style: { margin: 0 } }, d.name), h("div.small.muted", `${d.type}${d.vendor ? " · " + d.vendor : ""} · ${d.leds} LEDs · ${d.zones.length} zone${d.zones.length === 1 ? "" : "s"}${d.wireless ? " · wireless (10 updates a second)" : ""}`),
             d.native ? h("span.pill.good", { style: { marginTop: "4px", display: "inline-block" } }, "RigLab's own driver (experimental)") : null),
           switchEl(s.enabled, v => set("enabled", v))),
         h("div", { style: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: "12px", marginTop: "14px" } },
@@ -287,7 +225,10 @@ App.pages.lighting = {
           h("label.small.muted", "How colours are sent", h("select", { style: { width: "100%" }, onchange: e => set("method", e.target.value) },
             [["stream", "Per-LED stream (Direct)"], ["static", "Compatibility (one colour)"]].map(([v, l]) => h("option", { value: v, selected: s.method === v }, l))),
             h("div.faint", "Only use Compatibility if this device stays dark.")),
-          h("div.opt", h("div", h("div.t", "Reverse direction"), h("div.d", "Effects run the wrong way round?")), switchEl(s.reverse, v => set("reverse", v)))),
+          h("div.opt", h("div", h("div.t", "Reverse direction"), h("div.d", "Effects run the wrong way round?")), switchEl(s.reverse, v => set("reverse", v))),
+          h("label.small.muted", "Colour correction", h("select", { style: { width: "100%" }, onchange: e => set("gamma", e.target.value) },
+            [["auto", "Automatic"], ["off", "Off"], ["standard", "Standard"], ["strong", "Strong"]].map(([v, l]) => h("option", { value: v, selected: (s.gamma || "auto") === v }, l))),
+            h("div.faint", "Dim colours look washed out or steppy? Try Standard or Strong."))),
         h("div.nav-label", { style: { padding: "14px 0 4px" } }, "Zones"),
         ...d.zones.map(z => h("div.row.small", { style: { padding: "6px 0", borderBottom: "1px solid var(--line)" } },
           h("b", { style: { flex: 1 } }, z.name),
@@ -356,94 +297,39 @@ App.pages.lighting = {
       body);
   },
   // ------------------------------------------------------------------ effects
-  drawGallery() {
-    const groups = [["Effect pack", "WLED / FastLED-style effects - pick a palette and intensity on the right", e => !!FX[e]],
-      ["Across your fans", "Use the LED map, so every fan and LED plays its own part", e => SPATIAL.has(e)],
-      ["Classic", "", e => !FX[e] && !SPATIAL.has(e)]];
-    const card = (e) => { const cv = h("canvas"); cv.dataset.eff = e;
-      return h("div.eff-card" + (this.o.effect === e ? ".on" : ""), { onclick: () => this.selectEffect(e) }, cv, h("div.n", e), h("div.d", (EFFECT_INFO[e] || [""])[0])); };
-    this.gallery.replaceChildren(...groups.flatMap(([title, sub, test]) => {
-      const list = this.st.effects.filter(test);
-      return list.length ? [h("div.eff-group", h("b", title), sub ? h("span.small.muted", " · " + sub) : null), ...list.map(card)] : [];
-    }));
-  },
-  selectEffect(e) {
-    this.o.effect = e;
-    if (this.gallery) $$(".eff-card", this.gallery).forEach(c => c.classList.toggle("on", c.querySelector(".n")?.textContent === e));
-    this.drawSlots(); this.changed();
-  },
-  drawSlots() {
-    if (!this.slotTabs) return;
-    const o = this.o, uses = (EFFECT_INFO[o.effect] || ["", 1])[1];
-    if (uses < 2 && o.slot === 1) o.slot = 0;
-    this.slotTabs.replaceChildren(
-      h("div" + (o.slot === 0 ? ".on" : ""), { onclick: () => { o.slot = 0; this.drawSlots(); this.syncColorUI(); } }, h("i", { style: { background: o.color } }), "Colour 1"),
-      h("div" + (o.slot === 1 ? ".on" : ""), { style: uses < 2 ? { opacity: .4, pointerEvents: "none" } : null, title: "Used by Colour wave, Gradient, Twinkle, Comet and sweeps", onclick: () => { o.slot = 1; this.drawSlots(); this.syncColorUI(); } }, h("i", { style: { background: o.color2 } }), "Colour 2"));
-    this.speedRow.style.opacity = ANIMATED.has(o.effect) ? 1 : .35;
-    const pack = !!FX[o.effect];
-    this.intRow.style.opacity = pack ? 1 : .35;
-    this.palBox.style.opacity = pack ? 1 : .35;
-    this.drawPalette();
-    this.stageName.textContent = o.effect;
-    this.stageSub.textContent = (EFFECT_INFO[o.effect] || [""])[0];
-  },
-  drawPalette() {
-    if (!this.palSw) return;
-    const o = this.o; requestAnimationFrame(() => drawLeds(this.palSw, paletteSwatch(o.palette, hexToRgb(o.color), hexToRgb(o.color2), 32), { glow: false, gap: 0, round: false }));
-  },
-  syncColorUI() {
-    const c = this.o.slot ? this.o.color2 : this.o.color;
-    this.wheel.set(c); this.hex.value = c.toUpperCase(); this.cur.style.background = c;
-    $$(".sw", this.swatches).forEach(s => s.classList.toggle("on", s.title.toLowerCase() === c.toLowerCase()));
-  },
-  setColor(hex, moveWheel) {
-    if (this.o.slot) this.o.color2 = hex; else this.o.color = hex;
-    if (moveWheel) this.wheel.set(hex);
-    this.hex.value = hex.toUpperCase(); this.cur.style.background = hex;
-    $$(".sw", this.swatches).forEach(s => s.classList.toggle("on", s.title.toLowerCase() === hex.toLowerCase()));
-    this.drawSlots();
-    this.changed();
-  },
-  drawRecent() {
-    let rec = [];
-    try { rec = JSON.parse(localStorage.getItem("riglab.recent") || "[]"); } catch { /* ignore */ }
-    this.recent.replaceChildren(...(rec.length ? rec.map(c => h("div.sw", { style: { background: c }, title: c, onclick: () => this.setColor(c, true) })) : [h("div.small.faint", { style: { gridColumn: "1/-1" } }, "Colours you use show up here.")]));
-  },
   async setState(patch, announce) {
     Object.assign(this.o, patch);
-    const o = this.o;
-    await App.api.light_set({ effect: o.effect, color: o.color, color2: o.color2, speed: o.speed, brightness: o.brightness, intensity: o.intensity ?? 0.5, palette: o.palette || "Your colours" });
+    await App.api.light_set(Object.assign({}, this.o));
     if (announce) toast(this.o.effect === "Off" ? "All lights off" : this.o.effect);
-    if (patch.effect && this.gallery) this.selectEffect(patch.effect);
   },
   changed() {
     clearTimeout(this.deb);
-    this.deb = setTimeout(() => {
-      this.setState({});
-      let rec = [];
-      try { rec = JSON.parse(localStorage.getItem("riglab.recent") || "[]"); } catch { /* ignore */ }
-      rec = [this.o.color, ...rec.filter(x => x !== this.o.color)].slice(0, 8);
-      try { localStorage.setItem("riglab.recent", JSON.stringify(rec)); } catch { /* ignore */ }
-    }, 120);
+    this.deb = setTimeout(() => this.setState({}), 120);
   },
   apply() { this.changed(); },
   animate() {
     cancelAnimationFrame(this.raf);
-    const t0 = performance.now();
-    const step = () => {
+    let lastDraw = 0;
+    const step = (ms) => {
       if (!document.body.contains(this.body)) return;
-      const t = (performance.now() - t0) / 1000, o = this.o, c1 = hexToRgb(o.color), c2 = hexToRgb(o.color2);
-      const val = { temp: App.snap?.summary.cpu_temp, load: App.snap?.summary.cpu_load };
-      if (this.stageCv && document.body.contains(this.stageCv)) drawLeds(this.stageCv, effectFrame(o.effect, t, 36, c1, c2, o.speed, o.brightness, val));
-      if (this.mapView) this.mapView.draw(t);
-      if (this.gallery && document.body.contains(this.gallery)) for (const cv of $$(".eff-card canvas", this.gallery)) drawLeds(cv, effectFrame(cv.dataset.eff, t, 14, c1, c2, 1, 1, val, "card"), { gap: .25 });
-      for (const d of this.st.devices) if (d._cv && document.body.contains(d._cv)) {
-        const n = Math.min(28, Math.max(4, d.leds));
-        drawLeds(d._cv, d.settings.enabled ? effectFrame(o.effect, t, n, c1, c2, o.speed, o.brightness * d.settings.brightness, val, "dev" + d.key) : Array(n).fill([25, 28, 36]), { glow: false, gap: 0.15, round: false });
+      if (EffectsHub.el || ms - lastDraw < 32) { this.raf = requestAnimationFrame(step); return; }   // ~30 fps; the Hub draws its own
+      lastDraw = ms;
+      const o = this.o, name = FxLib.resolve(o.effect)[0], t = this.clock ? this.clock(o, ms / 1000) : ms / 1000;
+      const cols = this.space ? FxLib.renderAvg(name, this.space, t, Object.assign(FxLib.defaults(name), o), { hour: FxLib.nowHour(), inputs: FxLib.previewInputs(t), c1: o.color, c2: o.color2, custom: this.st.custom_palette })
+        .map(c => c.map(v => v * (o.brightness ?? 1))) : [];
+      if (this.mapView) this.mapView.draw(cols, this.space);
+      if (this.stageCv && this.space && document.body.contains(this.stageCv)) {
+        FxLib.drawRig(this.stageCv, this.space, cols, { bg: "#05060a" });
+        for (const d of this.st.devices) if (d._cv && document.body.contains(d._cv)) {
+          const mine = cols.filter((_, i) => this.space.where[i][0] === d.key);
+          const n = Math.min(28, Math.max(1, mine.length));
+          const shown = mine.length ? [...Array(n)].map((_, k) => mine[Math.floor(k * mine.length / n)].map(v => v * 255 * d.settings.brightness)) : [[25, 28, 36]];
+          drawLeds(d._cv, d.settings.enabled ? shown : Array(n).fill([25, 28, 36]), { glow: false, gap: 0.15, round: false });
+        }
       }
       this.raf = requestAnimationFrame(step);
     };
-    step();
+    this.raf = requestAnimationFrame(step);
   },
   leave() { cancelAnimationFrame(this.raf); clearInterval(this.poll); if (this.wiz) App.api.light_test(this.wiz.key, this.wiz.zone, null); },
 };

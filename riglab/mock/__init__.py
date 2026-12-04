@@ -41,7 +41,7 @@ HEALTHY = {
     "update_days": 9,
     "lights": [{"key": "Corsair Lighting Node Pro", "name": "Corsair Lighting Node Pro", "type": "ledstrip", "leds": 96},
                {"key": "Gigabyte RX 7900 GRE", "name": "Graphics card logo", "type": "gpu", "leds": 1}],
-    "light_effect": "Rainbow sweep",
+    "light_effect": "Rainbow Wave",
     "fans_ctl": [{"id": "/lpc/nct6798d/control/0", "name": "CPU Fan", "rpm": 880, "pct": 35},
                  {"id": "/lpc/nct6798d/control/1", "name": "Chassis Fan #1", "rpm": 760, "pct": 30},
                  {"id": "/lpc/nct6798d/control/2", "name": "Chassis Fan #2", "rpm": 740, "pct": 30}],
@@ -175,7 +175,7 @@ class MockApi(AssistantApiPart):
         lights = self.f.get("lights") or []
         return {"status": "running" if lights else "stopped", "state": {"effect": self.f.get("light_effect")},
                 "devices": [{"key": d["key"], "name": d.get("name"), "type": d.get("type"), "zones": [{"leds": d.get("leds", 1)}]} for d in lights],
-                "effects": ["Static", "Breathing", "Rainbow sweep", "Colour cycle", "Wave", "Aurora", "Sunset"]}
+                "effects": ["Static Colour", "Breathing", "Rainbow Wave", "Colour Cycle", "Aurora", "Twilight", "Fire"]}
 
     def tweaks_state(self):
         f = self.f

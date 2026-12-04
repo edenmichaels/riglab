@@ -349,8 +349,11 @@ class LightingEngine:
         self.native_error: str | None = None
         self.L = cfg.data.setdefault("lighting", {})
         self.L.setdefault("devices", {})
-        self.L.setdefault("state", {"effect": "Rainbow sweep", "color": "#00c8ff", "color2": "#ff00a0", "speed": 1.0,
+        self.L.setdefault("state", {"effect": "Rainbow Wave", "color": "#00c8ff", "color2": "#ff00a0", "speed": 1.0,
                                     "brightness": 1.0})
+        from .fxengine import FxEngine
+        self.fx = FxEngine(self.L, hub)        # 3.18: the effect engine (upgrades older saved effects on load)
+        self._sent: dict = {}                 # key -> when that device was last sent colours
 
     # ------------------------------------------------------------------ connection & discovery
     def start(self):
@@ -493,6 +496,7 @@ class LightingEngine:
         ds.setdefault("order", "RGB")
         ds.setdefault("reverse", False)
         ds.setdefault("method", "stream")
+        ds.setdefault("gamma", "auto")          # colour correction (3.18): auto / off / standard / strong
         ds.setdefault("zones", {})
         return ds
 
@@ -516,7 +520,7 @@ class LightingEngine:
                             "vendor": getattr(meta, "vendor", "") if meta else "", "leds": len(d.leds),
                             "modes": [m.name for m in d.modes], "active_mode": d.modes[d.active_mode].name if d.modes else "",
                             "zones": zones, "needs_setup": needs, "settings": {x: ds[x] for x in
-                                                                              ("enabled", "brightness", "order", "reverse", "method")},
+                                                                              ("enabled", "brightness", "order", "reverse", "method", "gamma")},
                             "wireless": any(h in d.name.lower() for h in WIRELESS_HINTS),
                             "native": bool(getattr(d, "native", False))})
         return out
@@ -547,12 +551,14 @@ class LightingEngine:
 
     # ------------------------------------------------------------------ settings changes
     def set_state(self, **kw):
-        self.L["state"].update({k: v for k, v in kw.items() if v is not None})
+        self.fx.set_state(kw)
         self.cfg.save()
 
     def set_device(self, key: str, **kw):
         ds = self.dev_settings(key)
-        ds.update({k: v for k, v in kw.items() if v is not None and k in ("enabled", "brightness", "order", "reverse", "method")})
+        ds.update({k: v for k, v in kw.items() if v is not None and k in ("enabled", "brightness", "order", "reverse", "method", "gamma")})
+        if ds.get("gamma") not in ("auto", "off", "standard", "strong"):
+            ds["gamma"] = "auto"
         self.cfg.save()
         self._fx = None
         with self.lock:
@@ -600,10 +606,8 @@ class LightingEngine:
         """Fresh start for every LED: clear wizard/identify patterns and effect memory, take every device
         out of whatever effect it was running on its own (onboard/saved effects) and back to direct streaming,
         then resend everything on the next frame."""
-        from . import fx
         self.tests.clear()
-        fx._STATE.clear()
-        fx._SHARED.clear()
+        self.fx.smooth.clear()
         with self.lock:
             for d, k in zip(self.devices, self.keys):
                 ds = self.dev_settings(k)
@@ -633,21 +637,10 @@ class LightingEngine:
         self._last.pop(key, None)
 
     # ------------------------------------------------------------------ the stream
-    def _value(self, eff):
-        if not self.hub:
-            return None
-        s = self.hub.cpu_temp() if eff == "Temperature reactive" else self.hub.cpu_load() if eff == "Load reactive" else None
-        return s.value if s else None
-
     def render(self, t: float) -> dict:
-        from .rgb import frame as base_frame
-        st = self.L["state"]
-        c1, c2 = _hex(st["color"]), _hex(st["color2"])
-        fx = self.fixtures()
-        frame = ledmap.render(st["effect"], t, fx, c1, c2, float(st["speed"]), float(st["brightness"]),
-                              self.L.get("paint", {}), self._value(st["effect"]),
-                              base_frame=lambda e, tt, n, a, b, sp, v: base_frame(e, tt, n, a, sp, v, 1.0, b),
-                              intensity=float(st.get("intensity", 0.5)), palette=st.get("palette", "Your colours"))
+        """Colours for every LED, ready to send (brightness, smoothing and colour correction already done)."""
+        devs = [d for d in self.device_list() if d["settings"]["enabled"]]
+        frame = self.fx.frame(devs, self.dev_settings)
         for (key, zone), spec in self.tests.items():   # LED-count wizard patterns win over the effect
             frame[(key, zone)] = test_pattern(spec, t)
         return frame
@@ -682,6 +675,7 @@ class LightingEngine:
             try:
                 frame = self.render(tick - t0)
                 total = 0
+                from .fxengine import rate_for
                 with self.lock:
                     for d, k in zip(self.devices, self.keys):
                         ds = self.dev_settings(k)
@@ -696,18 +690,18 @@ class LightingEngine:
                             cols += zc
                         if not cols:
                             continue
-                        b = float(ds["brightness"])
-                        shown = [tuple(int(v * b) for v in c) for c in cols]
+                        shown = cols                         # brightness is done by the effect engine
                         self._live[k] = (shown, time.time(), [(z.name, len(z.leds)) for z in d.zones])
                         cols = [_reorder(c, ds["order"]) for c in shown]
                         total += len(cols)
                         last = self._last.get(k)
                         now = time.time()
-                        wireless = any(h in d.name.lower() for h in WIRELESS_HINTS)
                         if last and last[0] == cols and now - last[1] < 2.0:
                             continue                        # unchanged: only refresh every 2 s
-                        if wireless and last and now - last[1] < 0.1:
-                            continue                        # wireless devices: max ~10 updates/s
+                        rate = rate_for({"name": d.name, "type": str(d.type).split(".")[-1].replace("DEVICE_TYPE_", "").title(),
+                                         "wireless": any(h in d.name.lower() for h in WIRELESS_HINTS)})
+                        if last and now - last[1] < 1.0 / rate:
+                            continue                        # each device at the rate it can take (fxengine.RATES)
                         try:
                             if ds["method"] == "static":
                                 if not last or last[0][0] != cols[0] or now - last[1] > 2.0:
@@ -737,7 +731,7 @@ class LightingEngine:
             except Exception:  # noqa: BLE001
                 log.exception("lighting frame failed")
                 self.stats["errors"] += 1
-            self._stop.wait(max(0.0, 1 / 30 - (time.perf_counter() - tick)))
+            self._stop.wait(max(0.0, 1 / 60 - (time.perf_counter() - tick)))   # a steady 60 frames a second
 
     def _static(self, d, c):
         from .orgb import RGBColor

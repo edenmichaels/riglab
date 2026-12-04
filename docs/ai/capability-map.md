@@ -91,6 +91,11 @@ Update age, change history, benchmark history, Game Doctor results.
 | `startup_notes` | internal |  | no | riglab/api.py | Start-up notices |
 | `light_state` | read | `get_lighting_devices` | no | riglab/api.py | See your RGB devices |
 | `light_live` | internal |  | no | riglab/api.py | The colours each lighting device shows right now (for the 3D PC on Home) |
+| `light_preview` | ui-only |  | no | riglab/api.py | Try an effect live from the Effects Hub without saving (Cancel goes back) |
+| `light_favourite` | ui-only |  | no | riglab/api.py | Star an effect in the Effects Hub |
+| `light_note_seen` | internal |  | no | riglab/api.py | Dismiss the "your old effect was upgraded" note |
+| `light_space` | internal |  | no | riglab/api.py | Where every light sits in the shared layout |
+| `light_space_save` | ui-only |  | no | riglab/api.py | Drag lights to new places in the layout (Advanced view) |
 | `light_reset` | internal |  | no | riglab/api.py | Lighting page opened |
 | `light_connect` | action | `rescan_lighting` | yes | riglab/api.py | Restart lighting service |
 | `light_pause` | ui-only |  | no | riglab/api.py | Hand RGB to another program |

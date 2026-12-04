@@ -9,7 +9,7 @@ window.CREDITS = [
   { name: "pystray", licence: "LGPL-3.0", how: "bundled", url: "https://github.com/moses-palmer/pystray", note: "shipped as replaceable .py files" },
   { name: "Pillow", licence: "MIT-CMU (HPND)", how: "bundled", url: "https://python-pillow.org" },
   { name: "psutil", licence: "BSD-3-Clause", how: "bundled", url: "https://github.com/giampaolo/psutil" },
-  { name: "NumPy", licence: "BSD-3-Clause", how: "bundled", url: "https://numpy.org" },
+  { name: "NumPy", licence: "BSD-3-Clause", how: "bundled", url: "https://numpy.org", note: "array maths for the lighting effects and music analysis (the effects and noise themselves are RigLab's own code)" },
   { name: "pythonnet / clr_loader", licence: "MIT", how: "bundled", url: "https://pythonnet.github.io" },
   { name: "nvidia-ml-py", licence: "BSD-3-Clause", how: "bundled", url: "https://pypi.org/project/nvidia-ml-py/" },
   { name: "hidapi (cython-hidapi)", licence: "BSD-3-Clause (chosen from its triple licence)", how: "bundled", url: "https://github.com/trezor/cython-hidapi" },

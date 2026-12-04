@@ -182,15 +182,19 @@ def _interp(pts, t):
 
 
 def _lighting(ctx, a):
-    eff = a.get("effect", "Static")
+    from ..core import fxcat
+    want = a.get("effect", "Static Colour")
+    eff, old = fxcat.resolve(want)
+    if old and want not in fxcat.MIGRATION:            # not an effect name at all (old names are upgraded)
+        raise ToolError(f"RigLab doesn't have an effect called {want!r}. Choose one from get_lighting_devices.")
     for k in ("color", "color2"):
         if a.get(k) is not None and not HEX.match(a[k]):
             raise ToolError(f"{k} must be a colour like #ff8800.")
-    if eff not in ("Static", "Off") and not _pro(ctx):
+    if eff not in ("Static Colour", "Off") and not _pro(ctx):
         raise ToolError("Animated lighting effects are a RigLab Pro feature. Solid colours work on the free plan.")
-    effects = facts.lighting(ctx).get("effects") or []
-    if effects and eff not in effects and eff != "Static":
-        raise ToolError(f"RigLab doesn't have an effect called {eff!r}. Choose one from get_lighting_devices.")
+    if fxcat.BY_NAME[eff]["flashing"]:
+        raise ToolError(f"{eff} has sudden flashes, so it needs the person to pick it themselves in the Effects Hub "
+                        "(it shows a flashing-light warning first).")
     state = {"effect": eff}
     for k in ("color", "color2", "brightness", "speed"):
         if a.get(k) is not None:
@@ -429,9 +433,10 @@ def build() -> Registry:
            obj({"preset": {"type": "string", "maxLength": 40}}, ("preset",)), "action", "medium",
            handler=lambda c, a: _ok(c.preset_apply(a["preset"])), needs_restore_point=True, reversible=True,
            undo="Change history → Undo puts every part of the preset back.", ui_method="preset_apply"))
-    R(Tool("set_lighting", "Change your lights", "Sets the lighting on every RGB device: effect (Static for a solid colour, or "
-           "one from get_lighting_devices), colour(s) like #ff8800, brightness 0-1, speed 0.1-3. For 'make it look like a sunset' "
-           "pick colours yourself. Animated effects need Pro; solid colours are free.",
+    R(Tool("set_lighting", "Change your lights", "Sets the lighting on every RGB device: effect (Static Colour for a solid colour, "
+           "or one from get_lighting_devices, e.g. Aurora, Fire, Rainbow Wave), colour(s) like #ff8800, brightness 0-1, speed 0.1-3. "
+           "For 'make it look like a sunset' pick an effect and colours yourself. Animated effects need Pro; solid colours are free. "
+           "Flashing effects (Lightning Storm, Glitch) can't be set here.",
            obj({"effect": {"type": "string", "maxLength": 40}, "color": COLOR, "color2": COLOR, "brightness": num(0, 1),
                 "speed": num(0.1, 3)}), "action", "low", handler=_lighting, reversible=True,
            undo="Change history → Undo puts the last lighting back.", ui_method="light_set",
