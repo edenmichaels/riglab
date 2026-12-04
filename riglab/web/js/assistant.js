@@ -134,7 +134,7 @@ const Assistant = {
     let q;
     try { q = await App.api.assistant_quota(); } catch { q = null; }
     if (!this.quotaEl) return;
-    this.quotaEl.textContent = !q || !q.set_up ? "" : q.offline ? "" : `${q.left} of ${q.total} chats left this month`;
+    this.quotaEl.textContent = !q || !q.set_up ? "" : q.offline ? "" : q.unlimited ? "Unlimited chats (test build)" : `${q.left} of ${q.total} chats left this month`;
   },
 
   drawOff() {

@@ -21,6 +21,7 @@ jobs:
     env:
       HAS_KEY: ${{ secrets.ANTHROPIC_API_KEY != '' }}
       HAS_EMAIL: ${{ secrets.ALERT_EMAIL != '' }}
+      HAS_TESTER: ${{ secrets.TESTER_KEY != '' }}
     steps:
       - uses: actions/checkout@v4
       - name: Has "Set up server" been run yet?
@@ -64,6 +65,13 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           ALERT_EMAIL: ${{ secrets.ALERT_EMAIL }}
         run: printf '%s' "$ALERT_EMAIL" | npx --yes wrangler@4 secret put ALERT_EMAIL
+      - name: Store tester keys in Cloudflare (as a secret) - test builds get unlimited RigLab Assistant
+        if: ${{ steps.ready.outputs.ok == 'true' && env.HAS_TESTER == 'true' }}
+        working-directory: server
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          TESTER_KEY: ${{ secrets.TESTER_KEY }}
+        run: printf '%s' "$TESTER_KEY" | npx --yes wrangler@4 secret put TESTER_KEYS
       - name: Deploy
         if: ${{ steps.ready.outputs.ok == 'true' }}
         working-directory: server

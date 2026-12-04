@@ -8,6 +8,7 @@ A copy of the log goes to %APPDATA%\\RigLab\\build.log.
 """
 from __future__ import annotations
 
+import json
 import os
 import re
 import shutil
@@ -210,6 +211,13 @@ def exe():
     # RIGLAB_COMMERCIAL=1 leaves it out (RigLab then says "fan hub support isn't included" instead of erroring).
     commercial = os.environ.get("RIGLAB_COMMERCIAL") == "1"
     gpl = [] if commercial else ["--collect-all", "liquidctl"]
+    # Tester build (Release workflow run by hand with "Test build" ticked): unlocks everything + unlimited AI chats
+    test = []
+    if os.environ.get("RIGLAB_TEST_KEY"):
+        tb = WORK / "testbuild.json"
+        tb.write_text(json.dumps({"key": os.environ["RIGLAB_TEST_KEY"]}), encoding="utf-8")
+        test = ["--add-data", f"{tb};riglab"]
+        say("  TESTER build: everything unlocked, unlimited RigLab Assistant")
     say("  sale build: GPL fan-hub library left out" if commercial else "  test build: includes the GPL fan-hub library (not for sale builds)")
     p = run([sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", "--log-level", "WARN",
              "--windowed", "--uac-admin", "--name", "RigLab", "--icon", ico, "--version-file", vfile,
@@ -218,6 +226,7 @@ def exe():
              "--distpath", DIST, "--workpath", WORK / "pyi", "--specpath", WORK,
              "--add-data", f"{SRC / 'riglab' / 'web'};riglab/web",
              "--add-data", f"{SRC / 'riglab' / 'tiers.json'};riglab",       # the Free / Pro split
+             *test,
              "--add-data", f"{SRC / 'riglab' / 'health' / 'rules.yaml'};riglab/health",       # offline Health Check rules
              "--add-data", f"{SRC / 'riglab' / 'assistant' / 'system_prompt.md'};riglab/assistant",   # RigLab Assistant's instructions
              "--hidden-import", "yaml",
