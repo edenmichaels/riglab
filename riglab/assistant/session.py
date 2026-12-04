@@ -463,7 +463,10 @@ class Assistant:
             mid = lic.machine_id()
         except Exception:  # noqa: BLE001
             mid = "unknown-pc-0000000"
-        return {"token": tok, "machine_id": mid}
+        body = {"token": tok, "machine_id": mid}
+        if lic.test_key():                                     # tester build: the server gives unlimited chats
+            body["tester_key"] = lic.test_key()
+        return body
 
     def plan(self) -> str:
         try:

@@ -34,7 +34,13 @@ export function planFor(lic) {
   return "pro";                                   // subscription or trial
 }
 
+export function isTester(key, env) {
+  const keys = String(env.TESTER_KEYS || "").split(",").map((k) => k.trim()).filter((k) => k.length >= 16);
+  return !!key && keys.includes(String(key));
+}
+
 export function allowance(plan, env) {
+  if (plan === "tester") return Infinity;           // test builds for Eden's testers: no monthly limit
   const l = limits(env);
   return plan === "developer" ? l.developer : plan === "lifetime" ? l.lifetime : plan === "pro" ? l.pro : l.free;
 }
@@ -143,6 +149,7 @@ async function who(req, env, b) {
     if (lic && (lic.status === "refunded" || (lic.plan !== "lifetime" && lic.expires_at && lic.expires_at < now() - 86400))) lic = null;
   }
   const machine = String(b.machine_id || "").slice(0, 64);
+  if (isTester(b.tester_key, env)) return { plan: "tester", id: "pc:" + machine, ok: machine.length >= 16 };
   const plan = isDeveloper(machine, env) ? "developer" : planFor(lic);
   return { plan, id: lic ? "lic:" + lic.id : "pc:" + machine, ok: !!(lic || machine.length >= 16) };
 }
@@ -162,6 +169,7 @@ export async function quota(req, env) {
   try { b = await req.json(); } catch { /* GET or empty body */ }
   const u = await who(req, env, b);
   const total = allowance(u.plan, env), used = await usedThisMonth(env, u.id);
+  if (total === Infinity) return reply({ plan: u.plan, used, total: 999999, left: 999999, unlimited: true, month: month(), prompt_version: PROMPT_VERSION });
   return reply({ plan: u.plan, used, total, left: Math.max(0, total - used), month: month(), prompt_version: PROMPT_VERSION });
 }
 
@@ -191,7 +199,7 @@ export async function messages(req, env, ctx) {
       "You've reached this month's fair-use limit for RigLab Assistant.", 402, { plan: u.plan, used, total });
     await env.DB.prepare("INSERT INTO conversations (id, who, month, calls, started) VALUES (?, ?, ?, 0, ?)").bind(b.conversation_id, u.id, month(), now()).run();
     await env.DB.prepare("INSERT INTO usage (who, month, conversations) VALUES (?, ?, 1) ON CONFLICT (who, month) DO UPDATE SET conversations = conversations + 1").bind(u.id, month()).run();
-  } else if (conv.calls >= l.calls) {
+  } else if (conv.calls >= l.calls && u.plan !== "tester") {
     return fail("long", "This chat is very long. Start a new chat to keep going.", 429);
   }
   await env.DB.prepare("UPDATE conversations SET calls = calls + 1 WHERE id = ? AND who = ?").bind(b.conversation_id, u.id).run();
@@ -203,7 +211,7 @@ export async function messages(req, env, ctx) {
     up = await fetch("https://api.anthropic.com/v1/messages", {
       method: "POST",
       headers: { "x-api-key": env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-      body: JSON.stringify(buildRequest({ ...b, plan: u.plan }, model, env)),
+      body: JSON.stringify(buildRequest({ ...b, plan: u.plan === "tester" ? "pro" : u.plan }, model, env)),
     });
   } catch {
     await log(env, { model, why, status: 0, ms: Date.now() - started });
