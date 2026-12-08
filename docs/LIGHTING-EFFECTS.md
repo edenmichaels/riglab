@@ -88,14 +88,14 @@ The old effect pack was removed in 3.18:
 | **Candle** | A gentle, calm candle glow | One warm colour whose brightness wobbles gently with slow noise. | speed, brightness, colour, flicker * |
 | **Embers** | Glowing coals slowly brightening and fading | Patches of slow noise glow brighter and dimmer like coals. | speed, brightness, palette (default Lava), glow * |
 | **Starfield** | Stars softly fading in and out | Some lights are 'stars'. Each fades in and out on its own slow rhythm. Stars never blink on or off suddenly. | speed, brightness, palette (default Ice), stars * |
-| **Fireflies** | Small lights drifting and glowing | A few soft lights wander slowly round the space and glow on and off gently. | speed, brightness, palette (default Toxic), fireflies * |
+| **Fireflies** | Small lights drifting and glowing | A few soft lights glow up on a light somewhere in your setup (a fan, a keyboard zone, a speaker), drift a little, fade out and appear somewhere else. | speed, brightness, palette (default Toxic), fireflies * |
 | **Rain** | Drops falling down the case | Drops slide down the case in columns, each with a short fading tail. | speed, brightness, palette (default Ocean), drops *, tail * |
 | **Snowfall** | Snowflakes drifting gently down | Slow white flakes drift down with a little sideways sway. | speed, brightness, palette (default Ice), snow * |
 | **Lightning Storm (⚠ Flashing)** | Dark clouds with now-and-then soft flashes | Dark, slowly moving clouds. Every few seconds there may be a double flash in one area. This one FLASHES and shows a warning first. | speed, brightness, palette (default Ice), flashes * |
 | **Forest Canopy** | Dappled green light through leaves | Green light with brighter dapples that sway as if leaves are moving in the wind. | speed, brightness, palette (default Forest), wind * |
 | **Sunrise / Sunset** | A sky that follows the real time of day | Uses your PC's clock: a horizon colour at the bottom and a sky colour at the top, changing through the day. | speed, brightness |
-| **Galaxy Spin** | A slow spiral galaxy across the fans | Spiral arms round the middle of the case turn very slowly, with a soft bright core. | speed, brightness, palette (default Galaxy), arms *, twist * |
-| **Meteor Shower** | Shooting stars streaking past | Streaks with fading tails cross diagonally, fading in and out at the ends. | speed, brightness, palette (default Ice), meteors *, tail * |
+| **Galaxy Spin** | A slow spiral galaxy across the fans | Spiral arms spread over your whole setup turn very slowly, with a soft bright core in the middle. | speed, brightness, palette (default Galaxy), arms *, twist * |
+| **Meteor Shower** | Shooting stars streaking past | Streaks with fading tails cross diagonally all the way down to the desk, fading in and out at the ends. | speed, brightness, palette (default Ice), meteors *, tail * |
 | **Bioluminescence** | Glowing blues and greens pulsing like sea life | Dark blue water with spots that pulse green and blue. | speed, brightness, palette (default Aurora), glows * |
 
 ### Energy & Sci-Fi
