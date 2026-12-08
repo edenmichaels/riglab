@@ -1,5 +1,16 @@
-RigLab 3.18.0
+RigLab 3.19.0
 =============
+
+NEW IN 3.19.0
+  - Your fans now show every LED on its own once each fan hub channel is set up. Before, a channel nobody had set
+    up was laid out as one line, so all its LEDs got the same colour. Click "Set up my lighting" on the Lighting
+    page to set each channel (fan model, how many fans, where they sit).
+  - Each device is labelled with what it can really show: Per-LED, Zones (like the Apex 3 and G560) or Whole device.
+  - A new, labelled lighting picture: your PC from its glass side with numbered fans, the keyboard's zones, the
+    speakers' front and back lights, and names on everything. Hover any light for its number and colour.
+  - The picture (and the 3D PC on Home) now shows exactly the colours RigLab sends, with a "Live" sign and a warning
+    if a device stops answering.
+  - Test button on every device: a dot runs through its lights in order, so you can check the picture matches.
 
 NEW IN 3.18.0
   - 70 new lighting effects, all RigLab's own, in an Effects Hub: click Effects on the Lighting page or on Home.

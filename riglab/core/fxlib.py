@@ -200,9 +200,9 @@ def palette_flow(c):
 def aurora(c):
     k_n = int(c.p("ribbons", 2))
     hgt = float(c.p("height", 0.6))
-    out = c.full(c.pal(0.0)) * 0.04
+    out = c.full(c.pal(0.0)) * 0.08
     for k in range(k_n):
-        yc = 0.25 + 0.55 * vnoise(c.x * 1.2 + k * 5.3, c.z * 0.8, c.t * 0.08 + k)
+        yc = 0.08 + 0.8 * vnoise(c.x * 1.2 + k * 5.3, c.z * 0.8, c.t * 0.08 + k)
         w = 0.06 + 0.16 * hgt
         b = bump(c.Y - yc, w) * (0.55 + 0.45 * vnoise(c.x * 4 + k, c.z * 3, c.t * 0.3))
         out = out + c.pal(0.22 * k + 0.15 * c.x + c.t * 0.02) * V(b)
@@ -217,7 +217,7 @@ def lava_lamp(c):
         by = 0.5 + 0.45 * np.sin(c.t * 0.09 * (1 + 0.5 * h1(k + 7)) + k * 1.3)
         bz = 0.5 + 0.4 * np.sin(c.t * 0.07 + k * 3.7)
         d2 = (c.X - bx) ** 2 + (c.Y - by) ** 2 + 0.5 * (c.Z - bz) ** 2
-        field = field + (0.12 * c.size) ** 2 / (d2 + 0.004)
+        field = field + (0.19 * c.size) ** 2 / (d2 + 0.004)
     v = smoothstep(0.8, 1.6, field)
     return c.pal(0.15 + 0.6 * np.clip(field / 3, 0, 1) + c.t * 0.01) * V(0.18 + 0.82 * v)
 
@@ -309,7 +309,7 @@ def glacier(c):
 
 # ---------------------------------------------------------------------------- Motion & Flow
 def rainbow_wave(c):
-    return c.pal(c.u / c.size - c.t * 0.25)
+    return c.pal(c.u * 0.85 / c.size - c.t * 0.25)
 
 
 def gradient_sweep(c):
@@ -449,7 +449,7 @@ def fire(c):
 
 def candle(c):
     fl = float(c.p("flicker", 0.4))
-    n = fbm(c.t * 1.8 * (0.3 + fl), c.fi * 1.3, 0.5 + c.Y * 0.8, 2)
+    n = fbm(c.t * 1.8 * (0.3 + fl), c.fi * 1.3 + 0.5 * np.cos(TAU * c.a), 0.5 + c.Y * 0.8 + 0.5 * np.sin(TAU * c.a), 2)
     k = np.clip(0.8 + (n - 0.5) * 0.7 * fl, 0, 1)
     return c.full(c.colour("color", "#ff9330")) * V(k)
 
@@ -475,16 +475,24 @@ def starfield(c):
 
 
 def fireflies(c):
+    # 3.19: each firefly glows up on a light somewhere in your setup, fades out, then appears on another one - so
+    # every device (fans, keyboard, speakers) gets fireflies, not just the middle of the picture
     k_n = int(c.p("count", 8))
-    span = c.hi - c.lo
     out = np.zeros((c.n, 3))
+    if not c.n:
+        return out
     for k in range(k_n):
-        px = c.lo[0] + span[0] * (0.5 + 0.45 * math.sin(c.t * 0.11 * (1 + float(h1(k))) + TAU * float(h1(k + 1))))
-        py = c.lo[1] + span[1] * (0.5 + 0.45 * math.sin(c.t * 0.09 * (1 + float(h1(k + 20))) + TAU * float(h1(k + 21))))
-        pz = c.lo[2] + span[2] * (0.5 + 0.45 * math.sin(c.t * 0.07 * (1 + float(h1(k + 40))) + TAU * float(h1(k + 41))))
-        g = (0.5 - 0.5 * math.cos(TAU * (c.t * 0.25 * (0.6 + 0.8 * float(h1(k + 2))) + float(h1(k + 3))))) ** 2
+        cyc = c.t * 0.25 * (0.6 + 0.8 * float(h1(k + 2))) + float(h1(k + 3))
+        slot = math.floor(cyc)
+        g = (0.5 - 0.5 * math.cos(TAU * (cyc - slot))) ** 2
+        pf = min(c.nf - 1, int(float(h3(slot, k, 7)) * c.nf))      # a light (fan, zone, strip...), then a spot on it
+        on = np.flatnonzero(c.fi == pf)
+        j = int(on[min(len(on) - 1, int(float(h3(slot, k, 8)) * len(on)))]) if len(on) else 0
+        px = c.x[j] + 0.06 * math.sin(c.t * 0.7 + k)
+        py = c.y[j] + 0.05 * math.sin(c.t * 0.53 + 2 * k)
+        pz = c.z[j]
         d = np.sqrt((c.x - px) ** 2 + (c.y - py) ** 2 + (c.z - pz) ** 2)
-        out = out + c.full(c.pal(float(h1(k + 4)))) * V(bump(d, 0.18) * g)
+        out = out + c.full(c.pal(float(h1(k + 4)))) * V(bump(d, 0.12) * g)
     return out
 
 
@@ -495,19 +503,21 @@ def _column(c):
 def _falling(c, speed, tail, head_w):
     cid = _column(c)
     head_w = head_w * c.blur
-    f = frac(c.t * speed * (0.6 + 0.6 * h1(cid)) * 0.5 + h1(cid + 5))
+    q = c.t * speed * (0.6 + 0.6 * h1(cid)) * 0.5 + h1(cid + 5)
+    slot = np.floor(q).astype(np.int64)                 # each drop: a new roll of the dice for whether it falls
+    f = q - slot
     top = 1 + 3 * head_w                               # each drop starts out of sight above the top and slides in
     drop = top - f * (top + 0.2 + tail * 4 + 3 * head_w)
     d = c.Y - drop
     head = bump(d, head_w)
     # the trail fades in just above the head (no hard edge as a drop passes an LED)
     trail = np.exp(-np.maximum(d, 0) / max(0.02, tail)) * smoothstep(-head_w, head_w, d) * 0.6
-    return cid, head, trail
+    return cid, head, trail, slot
 
 
 def rain(c):
-    cid, head, trail = _falling(c, 0.7, float(c.p("tail", 0.2)), 0.06)
-    on = (h1(cid + 9) < float(c.p("density", 0.5))).astype(float)
+    cid, head, trail, slot = _falling(c, 0.7, float(c.p("tail", 0.2)), 0.06)
+    on = (h3(cid, slot, 9) < float(c.p("density", 0.5))).astype(float)
     return c.pal(0.5 + 0.2 * h1(cid)) * V(np.maximum(head, trail) * on)
 
 
@@ -547,7 +557,8 @@ def sunrise_sunset(c):
 
 def galaxy_spin(c):
     arms, tw = float(c.p("arms", 2)), float(c.p("twist", 1.2))
-    dx, dy = c.x, c.y - 0.55
+    half = max(1e-6, max(c.hi[0] - c.lo[0], c.hi[1] - c.lo[1]) / 2)   # spread over the whole setup
+    dx, dy = (c.x - (c.lo[0] + c.hi[0]) / 2) / half, (c.y - (c.lo[1] + c.hi[1]) / 2) / half
     ang = np.arctan2(dy, dx) / TAU
     rad = np.sqrt(dx * dx + dy * dy + (c.z * 0.3) ** 2)
     arm = (0.5 + 0.5 * np.cos(TAU * (ang * arms + rad * tw * 2 - c.t * 0.08))) ** 3
@@ -561,11 +572,11 @@ def meteor_shower(c):
     span = c.hi - c.lo
     out = np.zeros((c.n, 3))
     for k in range(k_n):
-        q = c.t * 0.35 * (0.7 + 0.6 * float(h1(k))) + float(h1(k + 1))
+        q = c.t * 0.26 * (0.7 + 0.6 * float(h1(k))) + float(h1(k + 1))      # same speed as before, longer path
         slot, f = math.floor(q), q - math.floor(q)
         sx = c.lo[0] + span[0] * float(h3(slot, k, 1)) - 0.6
         sy = c.hi[1] + 0.3
-        hx, hy = sx + dx * f * 2.2, sy + dy * f * 2.2
+        hx, hy = sx + dx * f * 3.0, sy + dy * f * 3.0          # long enough to reach the desk
         s = (c.x - hx) * dx + (c.y - hy) * dy                # along the streak (negative = behind the head)
         q2 = -(c.x - hx) * dy + (c.y - hy) * dx              # across it
         hw = 0.08 * c.blur
@@ -600,15 +611,15 @@ def cyber_grid(c):
 
 
 def data_stream(c):
-    cid, head, trail = _falling(c, 0.9, float(c.p("tail", 0.35)), 0.08)
-    on = (h1(cid + 9) < float(c.p("density", 0.5))).astype(float)
+    cid, head, trail, slot = _falling(c, 0.9, float(c.p("tail", 0.35)), 0.09)
+    on = (h3(cid, slot, 9) < float(c.p("density", 0.5))).astype(float)
     return c.pal(0.3) * V(trail * on) + V(head * on * 0.85)
 
 
 def reactor_core(c):
     core = bump(c.r, 0.15 + float(c.p("core", 0.4)) * 0.4) * (0.7 + 0.3 * math.sin(c.t * 2))
     ph = frac(c.t * 0.4)
-    ring = bump(c.r - ph, 0.08) * (1 - ph) * smoothstep(0, 0.08, ph)
+    ring = bump(c.r - ph, 0.08) * (1 - 0.6 * ph) * smoothstep(0, 0.08, ph) * smoothstep(1, 0.85, ph)   # reaches the desk
     return c.full(c.pal(0.6)) * V(core) + c.pal(0.2 + c.r * 0.3) * V(ring) + c.full(c.pal(0.9)) * 0.05
 
 

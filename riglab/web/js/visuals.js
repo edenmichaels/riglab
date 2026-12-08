@@ -135,12 +135,25 @@ const RigPreview = {
         : `${st.effect || "Lighting"} on ${L.devices.length} device${L.devices.length === 1 ? "" : "s"}. Click to change it.`;
     }
   },
+  /* 3.19: the colours RigLab really sent (api.light_live), a few times a second - never a separate guess */
+  async pollLive() {
+    if (this.livePending) return;
+    this.livePending = true;
+    try { const r = await App.api.light_live(); this.live = r && r.ok ? r.devices || [] : []; } catch { this.live = []; }
+    this.livePending = false;
+  },
   frame(t) {
-    const L = this.light, st = (L && L.state) || {};
-    if (!L || L.status === "paused" || !st.effect || typeof FxLib === "undefined") return;
-    this.fxClock ||= FxLib.clock();
-    let all = {};
-    try { all = FxLib.partColours(st, Object.fromEntries(RIG_PARTS.map(([p, , n]) => [p, n])), this.fxClock(st)); } catch { all = {}; }
+    const L = this.light;
+    if (!L || typeof FxLib === "undefined") return;
+    const now = performance.now();
+    if (!this.liveAt || now - this.liveAt > 250) { this.liveAt = now; this.pollLive(); }
+    const PART = { hub: "fans", cooler: "fans", gpu: "gpu", ram: "ram", board: "board", strip: "strip", keyboard: "keyboard", mouse: "mouse" };
+    const all = {};
+    for (const d of this.live || []) {
+      const info = ((L.devices || []).find(x => x.key === d.key)) || { name: d.name };
+      const part = PART[FxLib.role(info)];
+      if (part) for (const z of d.zones || []) (all[part] ||= []).push(...z.cols);
+    }
     const avg = [0, 0, 0]; let n = 0;
     for (const [part] of RIG_PARTS) {
       const cols = all[part] || [[0, 0, 0]];

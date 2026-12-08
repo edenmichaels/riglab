@@ -1,4 +1,4 @@
-# RigLab lighting effects (3.18)
+# RigLab lighting effects (3.19)
 
 RigLab has 70 lighting effects, picked from the **Effects Hub** (Lighting → **Effects**, or **Effects…** on Home).
 This page lists every effect and how it works, in plain words.
@@ -24,8 +24,10 @@ The old effect pack was removed in 3.18:
 ## How it stays smooth
 
 * **One clock for everything.** Effect time moves on by real seconds × speed. It looks the same at 30, 60 or 144 frames a second. Changing the speed never makes an effect jump. After a freeze, the clock moves at most 0.25 s.
-* **One shared space.** Every LED of every device has a place round your PC: case fans on the front, the cooler near the CPU, the keyboard, mouse and speakers on the desk in front. Effects are drawn across that space, so a wave really travels from the case to your speakers and keyboard. The same layout drives the 3D PC on Home. You can drag lights to new places under Lighting → **Layout** (Advanced view).
-* **Each device at its safe speed.** Lighting hubs get up to 40 updates a second, keyboards 30, mice and speakers 20, graphics cards and RAM 15, and wireless devices 10. RigLab smooths the colours in between, so slow devices still glide.
+* **One shared layout.** Every LED of every device has a place: your PC seen from its glass side (front on the right), fans as rings where they're mounted, the keyboard below the case, the mouse to its right and speakers to the left and right. Effects are drawn across that layout, so a wave really travels from one device to the next. The Lighting diagram is drawn from the same layout, and you can drag lights to new places under Lighting → **Layout** (Advanced view). Fans are given extra room inside the effect (2.5 × wider), so movement shows round each fan instead of the whole fan changing at once.
+* **Each device at its safe speed, evenly paced.** Lighting hubs, strips and keyboards get 30 updates a second, mice and speakers 20, graphics cards and RAM 15, and wireless devices 10. Each rate divides RigLab's 60-a-second loop exactly, so frames arrive evenly spaced; if the PC is busy, RigLab skips ahead instead of queuing old frames. RigLab smooths the colours in between, so slow devices still glide.
+* **What each device can really show.** Every device is labelled **Per-LED** (every LED on its own), **Zones** (a few areas, like the Apex 3's 10 zones or the G560's 4), **Whole device** (one colour) or **Not set up** (a fan hub channel or lighting header RigLab doesn't know the LED count of yet). Whole devices and channels that aren't set up are sent ONE colour (the average of the effect over them), so the label is always true.
+* **The diagram shows what was sent.** The Lighting diagram, the LED map and the 3D PC draw only the colours RigLab really sent to each device, frame by frame - never their own copy of the effect.
 * **Devices with only a few lights** (4 or fewer, like speakers or a one-zone keyboard) show the average of a small patch round their spot, smoothed over time, so they never flicker.
 * **Colour correction with a soft toe.** Gamma correction is on by default for addressable fans and strips. Below 2 % brightness it's a straight line, so dim fades don't step. You can change it per device under Devices & setup → Colour correction.
 * **Switching effects crossfades** over 0.6 s.
@@ -86,14 +88,14 @@ The old effect pack was removed in 3.18:
 | **Candle** | A gentle, calm candle glow | One warm colour whose brightness wobbles gently with slow noise. | speed, brightness, colour, flicker * |
 | **Embers** | Glowing coals slowly brightening and fading | Patches of slow noise glow brighter and dimmer like coals. | speed, brightness, palette (default Lava), glow * |
 | **Starfield** | Stars softly fading in and out | Some lights are 'stars'. Each fades in and out on its own slow rhythm. Stars never blink on or off suddenly. | speed, brightness, palette (default Ice), stars * |
-| **Fireflies** | Small lights drifting and glowing | A few soft lights wander slowly round the space and glow on and off gently. | speed, brightness, palette (default Toxic), fireflies * |
+| **Fireflies** | Small lights drifting and glowing | A few soft lights glow up on a light somewhere in your setup (a fan, a keyboard zone, a speaker), drift a little, fade out and appear somewhere else. | speed, brightness, palette (default Toxic), fireflies * |
 | **Rain** | Drops falling down the case | Drops slide down the case in columns, each with a short fading tail. | speed, brightness, palette (default Ocean), drops *, tail * |
 | **Snowfall** | Snowflakes drifting gently down | Slow white flakes drift down with a little sideways sway. | speed, brightness, palette (default Ice), snow * |
 | **Lightning Storm (⚠ Flashing)** | Dark clouds with now-and-then soft flashes | Dark, slowly moving clouds. Every few seconds there may be a double flash in one area. This one FLASHES and shows a warning first. | speed, brightness, palette (default Ice), flashes * |
 | **Forest Canopy** | Dappled green light through leaves | Green light with brighter dapples that sway as if leaves are moving in the wind. | speed, brightness, palette (default Forest), wind * |
 | **Sunrise / Sunset** | A sky that follows the real time of day | Uses your PC's clock: a horizon colour at the bottom and a sky colour at the top, changing through the day. | speed, brightness |
-| **Galaxy Spin** | A slow spiral galaxy across the fans | Spiral arms round the middle of the case turn very slowly, with a soft bright core. | speed, brightness, palette (default Galaxy), arms *, twist * |
-| **Meteor Shower** | Shooting stars streaking past | Streaks with fading tails cross diagonally, fading in and out at the ends. | speed, brightness, palette (default Ice), meteors *, tail * |
+| **Galaxy Spin** | A slow spiral galaxy across the fans | Spiral arms spread over your whole setup turn very slowly, with a soft bright core in the middle. | speed, brightness, palette (default Galaxy), arms *, twist * |
+| **Meteor Shower** | Shooting stars streaking past | Streaks with fading tails cross diagonally all the way down to the desk, fading in and out at the ends. | speed, brightness, palette (default Ice), meteors *, tail * |
 | **Bioluminescence** | Glowing blues and greens pulsing like sea life | Dark blue water with spots that pulse green and blue. | speed, brightness, palette (default Aurora), glows * |
 
 ### Energy & Sci-Fi
@@ -235,11 +237,12 @@ Old palettes: Party → Candy, Heat → Fire. The others kept their names, with 
 |---|---|
 | `riglab/core/fxcat.py` | The list: names, categories, descriptions, search words, badges, controls, the upgrade table |
 | `riglab/core/fxpal.py` | Palettes |
-| `riglab/core/fxspace.py` | The shared space (where each LED sits) |
+| `riglab/core/fxspace.py` | The shared layout (where each LED sits) and what each device can show |
 | `riglab/core/fxlib.py` | The 70 effects (NumPy) |
 | `riglab/core/fxengine.py` | Clock, crossfade, few-LED smoothing, device rates, colour correction, preview, upgrade of old settings |
 | `riglab/core/audiocap.py` | Listening to your PC's sound (Windows loopback) and turning it into bands, level and bass |
 | `riglab/core/screencap.py` | Screen colours for Screen Ambient |
 | `riglab/web/js/fxlib.js` | The same effects in JavaScript for the Hub, the 3D PC and demo mode. A test checks it matches the Python to 6 decimal places |
 | `riglab/web/js/effects_hub.js` | The Effects Hub, effect settings and the Layout editor |
+| `riglab/web/js/lightdiagram.js` | The labelled Lighting diagram, drawn from the frames really sent |
 | `tools/export_fx.py` | Writes `fx_meta.js` from the Python list |

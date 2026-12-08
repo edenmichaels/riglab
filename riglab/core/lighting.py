@@ -1,11 +1,12 @@
-"""RigLab lighting v3: one engine, every LED, one data stream.
+"""RigLab lighting v3: one engine, one data stream to every device.
 
   ManagedOpenRGB   RigLab runs its *own* copy of the official OpenRGB, hidden, as a local server (127.0.0.1,
                    port 6743, private settings folder). RigLab only talks to it over the OpenRGB SDK network
                    protocol. A user's own OpenRGB is never closed: RigLab uses it or waits for it.
   LightingEngine   Discovers every device and zone, keeps per-device settings (enabled, LED counts, fan type,
-                   brightness, colour order, direction), builds the LED map, and streams every LED of every
-                   device from a single clock at 30 fps, so all lights move in unison.
+                   brightness, colour order, direction), and streams each device as much detail as it can
+                   really show - every LED, its zones, or one colour - from one clock. What was sent is kept
+                   (frame_view) so the Lighting diagram shows exactly that, never a separate simulation.
 """
 from __future__ import annotations
 
@@ -327,6 +328,11 @@ def split_zones(cols: list, zones: list, per_device: int = 48) -> list[dict]:
     return out
 
 
+DIRECT_MODES = ("direct", "custom", "static")
+TEST_SECONDS = 20                # a device Test runs at most this long (two trips round its LEDs)
+LIVE_AGE = 3.0                   # a device counts as live if a frame reached it in the last 3 s
+
+
 class LightingEngine:
     def __init__(self, cfg, hub=None):
         self.cfg = cfg
@@ -336,13 +342,23 @@ class LightingEngine:
         self.devices: list = []         # openrgb Device objects
         self.keys: list[str] = []       # stable unique key per device (same order)
         self.lock = threading.RLock()
-        self.tests: dict = {}           # (key, zone) -> test pattern spec
+        self.tests: dict = {}           # (key, zone) -> LED-count wizard pattern
+        self.dev_tests: dict = {}       # key -> {"start": t} - the per-device "Test": one dot through every LED
         self.stats = {"fps": 0.0, "leds": 0, "frames": 0, "errors": 0}
         self.msg = ""
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
         self._last: dict = {}
-        self._live: dict = {}         # key -> (colours actually sent, after brightness, time) for the 3D picture
+        # 3.19: what was REALLY sent to each device, frame by frame - the one source for the Lighting diagram and
+        # the 3D PC. key -> {"cols": [(r, g, b)] in the device's own LED order, "zones": [(name, n)], "reverse",
+        # "at", "seq", "method"}
+        self._sent: dict = {}
+        self._fail: dict = {}           # key -> {"at", "error"} the last send that went wrong
+        self._due: dict = {}            # key -> when its next frame is due
+        self._rate: dict = {}           # key -> [send times in the last second] (measured updates a second)
+        self.zone_problems: dict = {}   # (key, zone) -> plain words (e.g. the LED count didn't stick)
+        self.checks: list = []          # the last colour check (what the lighting service holds vs what was sent)
+        self.seq = 0
         self._fx = None
         self.paused = False
         self.native: list = []
@@ -351,9 +367,11 @@ class LightingEngine:
         self.L.setdefault("devices", {})
         self.L.setdefault("state", {"effect": "Rainbow Wave", "color": "#00c8ff", "color2": "#ff00a0", "speed": 1.0,
                                     "brightness": 1.0})
+        if self.L.get("space") and self.L.get("space_v") != 2:
+            self.L["space"] = {}        # 3.18 saved drag positions in the old top-down layout: start fresh
+        self.L["space_v"] = 2
         from .fxengine import FxEngine
         self.fx = FxEngine(self.L, hub)        # 3.18: the effect engine (upgrades older saved effects on load)
-        self._sent: dict = {}                 # key -> when that device was last sent colours
 
     # ------------------------------------------------------------------ connection & discovery
     def start(self):
@@ -406,7 +424,17 @@ class LightingEngine:
                 return False
             self.discover()
             self.msg = self.native_error or ""
-            return True
+        threading.Thread(target=self._check_later, daemon=True).start()
+        return True
+
+    def _check_later(self, wait: float = 6.0):
+        """A few seconds after connecting: compare what the lighting service holds with what RigLab sent."""
+        self._stop.wait(wait)
+        if self.client is not None and not self._stop.is_set():
+            try:
+                self.verify(log_it=True)
+            except Exception:  # noqa: BLE001
+                log.exception("colour check")
 
     def discover(self):
         """Refresh devices, give each a stable key, apply saved LED counts, switch all to Direct (stream) mode."""
@@ -421,33 +449,51 @@ class LightingEngine:
                 seen[d.name] = seen.get(d.name, 0) + 1
                 keys.append(d.name if seen[d.name] == 1 else f"{d.name} #{seen[d.name]}")
             self.devices, self.keys = devs, keys
+            wanted = {}
             for d, k in zip(devs, keys):
                 ds = self.dev_settings(k)
                 for z in d.zones:
                     zs = ds["zones"].get(z.name)
                     lo, hi = _limits(z)
                     if zs is None and lo != hi and len(z.leds) == 0:
-                        # nothing reports how many LEDs hang off an addressable header/channel: start with a
-                        # provisional size so everything lights up now, and ask the user to confirm it
+                        # nothing reports how many LEDs hang off an addressable header/channel (a Lighting Node Pro
+                        # can't tell what's plugged in): start with a provisional size so the channel lights up
+                        # now - as ONE colour, honestly labelled "Not set up" - and ask the user to set it up
                         zs = ds["zones"][z.name] = {"size": max(lo, min(hi, PROVISIONAL)), "unconfirmed": True}
                     want = (zs or {}).get("size")
-                    if want is not None and len(z.leds) != want:
-                        try:
-                            z.resize(int(want))
-                        except Exception:  # noqa: BLE001
-                            log.warning("resize %s/%s failed", k, z.name)
-                self._prepare(d, ds)
+                    if want is not None:
+                        want = max(lo, min(hi, int(want)))
+                        wanted[(k, z.name)] = want
+                        if len(z.leds) != want:
+                            try:
+                                z.resize(want)            # sets the channel's LED count through the SDK
+                            except Exception:  # noqa: BLE001
+                                log.warning("resize %s/%s failed", k, z.name)
             try:
                 self.client.update()
                 self.devices = self._openrgb_devices() + list(self.native)
             except Exception:  # noqa: BLE001
                 pass
+            self._check_sizes(wanted)
+            for d, k in zip(self.devices, self.keys):
+                self._prepare(d, self.dev_settings(k), force=True)   # every device to Direct, even if it says it is
             self._last.clear()
             self._fx = None
             if keys:                                    # remembered so a later check knows what to wait for
                 from .lightwatch import remember
                 remember(self.L, keys)                  # added to the list, never replaced by a partial scan
             self.cfg.save()
+
+    def _check_sizes(self, wanted: dict):
+        """Did each channel really take the LED count RigLab asked for? Say so plainly if not."""
+        self.zone_problems = {}
+        for d, k in zip(self.devices, self.keys):
+            for z in d.zones:
+                want = wanted.get((k, z.name))
+                if want is not None and len(z.leds) != want:
+                    self.zone_problems[(k, z.name)] = (f"RigLab asked for {want} LEDs but the lighting service kept "
+                                                       f"{len(z.leds)}. Press Rescan; if it stays, restart the PC.")
+                    log.warning("%s/%s has %d LEDs, wanted %d", k, z.name, len(z.leds), want)
 
     def full_rescan(self) -> bool:
         """A real fresh hardware scan: restart RigLab's private lighting service, which detects every device
@@ -467,27 +513,42 @@ class LightingEngine:
             return self.connect()
 
     def reapply(self):
-        """Send the current effect to every device again (after a rescan, wake from sleep or a device coming back)."""
+        """Send the current effect to every device again (after a rescan, wake from sleep or a device coming back).
+        Devices can drop back to their own built-in effect while the PC sleeps, so Direct mode is sent again too."""
         with self.lock:
             self._last.clear()
             self._fx = None
+            for d, k in zip(self.devices, self.keys):
+                self._prepare(d, self.dev_settings(k), force=True)
         self.set_state(**dict(self.L["state"]))
 
     def invalidate(self):
         self._fx = None
 
-    def _prepare(self, d, ds):
-        if ds["method"] == "static":
+    @staticmethod
+    def _direct_name(d) -> str | None:
+        names = [m.name.lower() for m in getattr(d, "modes", [])]
+        return next((w for w in DIRECT_MODES if w in names), None)
+
+    def _prepare(self, d, ds, force: bool = False):
+        """Switch a device to its per-LED Direct mode (or the closest it has). force: send it even if the device
+        already says it's in that mode - after a restart or sleep the hardware may have gone back on its own."""
+        if ds["method"] == "static" or not getattr(d, "modes", None):
             return
-        names = [m.name.lower() for m in d.modes]
-        for want in ("direct", "custom", "static"):
-            if want in names:
-                try:
-                    if d.modes[d.active_mode].name.lower() != want:
-                        d.set_mode(want)
-                except Exception:  # noqa: BLE001
-                    pass
-                return
+        want = self._direct_name(d)
+        if not want:
+            return
+        try:
+            if force or d.modes[d.active_mode].name.lower() != want:
+                d.set_mode(want)
+        except Exception:  # noqa: BLE001
+            log.warning("couldn't switch %s to %s mode", getattr(d, "name", "?"), want)
+
+    def keep_direct(self):
+        """Every streamed device still in Direct mode? (Checked whenever an effect is applied.)"""
+        with self.lock:
+            for d, k in zip(self.devices, self.keys):
+                self._prepare(d, self.dev_settings(k))
 
     def dev_settings(self, key: str) -> dict:
         ds = self.L["devices"].setdefault(key, {})
@@ -502,6 +563,7 @@ class LightingEngine:
 
     # ------------------------------------------------------------------ state for the UI
     def device_list(self) -> list[dict]:
+        from .fxspace import capability
         out = []
         with self.lock:
             for i, (d, k) in enumerate(zip(self.devices, self.keys)):
@@ -513,30 +575,76 @@ class LightingEngine:
                     zones.append({"index": zi, "name": z.name, "leds": len(z.leds), "min": lo, "max": hi,
                                   "resizable": lo != hi,
                                   "per": zs.get("per", 0), "empty": zs.get("empty", False),
-                                  "unconfirmed": bool(zs.get("unconfirmed"))})
-                needs = any(z["resizable"] and z["leds"] == 0 and not z["empty"] for z in zones)
+                                  "mount": zs.get("mount", "auto"),
+                                  "unconfirmed": bool(zs.get("unconfirmed")),
+                                  "problem": self.zone_problems.get((k, z.name))})
+                needs = any(z["resizable"] and (z["leds"] == 0 or z["unconfirmed"]) and not z["empty"] for z in zones)
                 meta = getattr(d, "metadata", None)
-                out.append({"index": i, "key": k, "name": d.name, "type": str(d.type).split(".")[-1].replace("DEVICE_TYPE_", "").title(),
-                            "vendor": getattr(meta, "vendor", "") if meta else "", "leds": len(d.leds),
-                            "modes": [m.name for m in d.modes], "active_mode": d.modes[d.active_mode].name if d.modes else "",
-                            "zones": zones, "needs_setup": needs, "settings": {x: ds[x] for x in
-                                                                              ("enabled", "brightness", "order", "reverse", "method", "gamma")},
-                            "wireless": any(h in d.name.lower() for h in WIRELESS_HINTS),
-                            "native": bool(getattr(d, "native", False))})
+                item = {"index": i, "key": k, "name": d.name, "type": str(d.type).split(".")[-1].replace("DEVICE_TYPE_", "").title(),
+                        "vendor": getattr(meta, "vendor", "") if meta else "", "leds": len(d.leds),
+                        "modes": [m.name for m in d.modes], "active_mode": d.modes[d.active_mode].name if d.modes else "",
+                        "direct": self._direct_name(d) is not None and bool(d.modes) and
+                                  d.modes[d.active_mode].name.lower() == self._direct_name(d),
+                        "zones": zones, "needs_setup": needs, "settings": {x: ds[x] for x in
+                                                                          ("enabled", "brightness", "order", "reverse", "method", "gamma")},
+                        "wireless": any(h in d.name.lower() for h in WIRELESS_HINTS),
+                        "native": bool(getattr(d, "native", False)), "testing": k in self.dev_tests}
+                cap, zc = capability(item)
+                item["cap"] = cap
+                for z in zones:
+                    z["cap"] = zc.get(z["name"], "whole")
+                out.append(item)
         return out
 
-    def live_colours(self, per_device: int = 48, max_age: float = 3.0) -> list[dict]:
-        """What each device is showing right now (the colours RigLab last sent, after brightness), for the 3D
-        picture on Home. Long devices are thinned to per_device LEDs. Old entries (device gone, lighting off) are
-        left out."""
+    def status_of(self, key: str, enabled: bool = True, now: float | None = None) -> dict:
+        """Is this device getting frames? live / error / waiting / off, with plain words."""
+        now = time.time() if now is None else now
+        sent, fail = self._sent.get(key), self._fail.get(key)
+        rate = len([t for t in self._rate.get(key, []) if now - t <= 1.0])
+        if not enabled:
+            return {"state": "off", "say": "Switched off in RigLab", "rate": 0}
+        if fail and (not sent or fail["at"] >= sent["at"]):
+            return {"state": "error", "say": f"Couldn't send the last frame: {fail['error']}", "rate": rate}
+        if not sent:
+            return {"state": "waiting", "say": "Waiting for the first frame…", "rate": 0}
+        age = now - sent["at"]
+        if age > LIVE_AGE:
+            when = f"{int(age)} s" if age < 120 else f"{int(age // 60)} min" if age < 7200 else "a long time"
+            return {"state": "stale", "say": f"Not responding - nothing reached it for {when}", "rate": rate}
+        return {"state": "live", "say": "Live", "rate": rate}
+
+    def frame_view(self) -> list[dict]:
+        """The exact colours last sent to every device (the Lighting diagram and the 3D PC draw only this)."""
         now = time.time()
         out = []
         with self.lock:
             for d, k in zip(self.devices, self.keys):
-                got = self._live.get(k)
-                if not got or now - got[1] > max_age:
+                ds = self.dev_settings(k)
+                s = self._sent.get(k)
+                st = self.status_of(k, ds["enabled"], now)
+                out.append({"key": k, "name": d.name, "status": st["state"], "say": st["say"], "rate": st["rate"],
+                            "age": (now - s["at"]) if s else None, "seq": s["seq"] if s else 0,
+                            "zones": [list(z) for z in s["zones"]] if s else [], "reverse": bool(s and s["reverse"]),
+                            "method": s["method"] if s else ds["method"],
+                            "cols": [list(c) for c in s["cols"]] if s else [], "testing": k in self.dev_tests})
+        return out
+
+    def live_colours(self, per_device: int = 256, max_age: float = 3.0) -> list[dict]:
+        """What each device is showing right now (exactly what was sent), for the 3D picture on Home, split into
+        its zones in layout order (a reversed device is turned back round). Very long devices are thinned."""
+        now = time.time()
+        out = []
+        with self.lock:
+            for d, k in zip(self.devices, self.keys):
+                got = self._sent.get(k)
+                if not got or now - got["at"] > max_age:
                     continue
-                out.append({"key": k, "name": d.name, "leds": len(got[0]), "zones": split_zones(got[0], got[2], per_device)})
+                cols = layout_order(got["cols"], got["zones"], got["reverse"])
+                pers = {z: (self.dev_settings(k)["zones"].get(z) or {}).get("per", 0) for z, _n in got["zones"]}
+                zs = split_zones(cols, got["zones"], per_device)
+                for z in zs:
+                    z["per"] = pers.get(z["name"], 0)
+                out.append({"key": k, "name": d.name, "leds": len(got["cols"]), "zones": zs})
         return out
 
     def fixtures(self) -> list[dict]:
@@ -553,6 +661,10 @@ class LightingEngine:
     def set_state(self, **kw):
         self.fx.set_state(kw)
         self.cfg.save()
+        try:
+            self.keep_direct()                  # applying an effect never leaves a device out of Direct mode
+        except Exception:  # noqa: BLE001
+            log.exception("keep direct")
 
     def set_device(self, key: str, **kw):
         ds = self.dev_settings(key)
@@ -564,10 +676,11 @@ class LightingEngine:
         with self.lock:
             idx = self.keys.index(key) if key in self.keys else None
             if idx is not None and "method" in kw:
-                self._prepare(self.devices[idx], ds)
+                self._prepare(self.devices[idx], ds, force=True)
             self._last.pop(key, None)
 
-    def set_zone(self, key: str, zone: str, size: int | None = None, per: int | None = None, empty: bool | None = None):
+    def set_zone(self, key: str, zone: str, size: int | None = None, per: int | None = None, empty: bool | None = None,
+                 mount: str | None = None):
         ds = self.dev_settings(key)
         zs = ds["zones"].setdefault(zone, {})
         if size is not None:
@@ -576,11 +689,28 @@ class LightingEngine:
             zs["per"] = int(per)
         if empty is not None:
             zs["empty"] = bool(empty)
-        zs.pop("unconfirmed", None)
+        if mount is not None:
+            from .fxspace import LANES, MOUNTS
+            zs["mount"] = mount if mount == "auto" or mount in MOUNTS or mount in LANES else "auto"
+        if size is not None or per is not None or empty is not None:
+            zs.pop("unconfirmed", None)
         self.cfg.save()
         self._fx = None
         if size is not None:
             self._resize(key, zone, int(size))
+        self._last.pop(key, None)
+
+    def restore_zone(self, key: str, zone: str, saved: dict | None):
+        """Undo: put a zone's whole setup back the way it was."""
+        ds = self.dev_settings(key)
+        if saved:
+            ds["zones"][zone] = dict(saved)
+        else:
+            ds["zones"].pop(zone, None)
+        self.cfg.save()
+        self._fx = None
+        if saved and saved.get("size") is not None:
+            self._resize(key, zone, int(saved["size"]))
         self._last.pop(key, None)
 
     def _resize(self, key: str, zone: str, size: int):
@@ -592,14 +722,22 @@ class LightingEngine:
             if z is None or len(z.leds) == size:
                 return
             lo, hi = _limits(z)
+            want = max(lo, min(hi, size))
             try:
-                z.resize(max(lo, min(hi, size)))
+                z.resize(want)
                 if not getattr(d, "native", False):
                     self.client.update()
                     self.devices = self._openrgb_devices() + list(self.native)
             except Exception:  # noqa: BLE001
                 log.exception("resize failed")
-            self._prepare(self.devices[self.keys.index(key)], self.dev_settings(key))
+            d = self.devices[self.keys.index(key)]
+            z = next((z for z in d.zones if z.name == zone), None)
+            if z is not None and len(z.leds) != want:
+                self.zone_problems[(key, zone)] = (f"RigLab asked for {want} LEDs but the lighting service kept "
+                                                   f"{len(z.leds)}. Press Rescan; if it stays, restart the PC.")
+            else:
+                self.zone_problems.pop((key, zone), None)
+            self._prepare(d, self.dev_settings(key), force=True)
             self._fx = None
 
     def reset(self):
@@ -607,6 +745,7 @@ class LightingEngine:
         out of whatever effect it was running on its own (onboard/saved effects) and back to direct streaming,
         then resend everything on the next frame."""
         self.tests.clear()
+        self.dev_tests.clear()
         self.fx.smooth.clear()
         with self.lock:
             for d, k in zip(self.devices, self.keys):
@@ -614,11 +753,8 @@ class LightingEngine:
                 try:
                     if getattr(d, "native", False):
                         d.reset()
-                    elif ds["method"] != "static":
-                        names = [m.name.lower() for m in d.modes]
-                        want = next((w for w in ("direct", "custom", "static") if w in names), None)
-                        if want:
-                            d.set_mode(want)        # re-sent even if already active: drops onboard effects
+                    else:
+                        self._prepare(d, ds, force=True)     # re-sent even if already active: drops onboard effects
                 except Exception:  # noqa: BLE001
                     log.exception("reset %s failed", k)
             self._last.clear()
@@ -636,6 +772,18 @@ class LightingEngine:
                 self._resize(key, zone, int(want))
         self._last.pop(key, None)
 
+    def device_test(self, key: str, on: bool = True, now: float | None = None) -> bool:
+        """The per-device Test button: one bright dot runs through every LED (or zone) in order, so you can check
+        on the real hardware that the order and places match the diagram. Stops by itself after two trips."""
+        if not on:
+            self.dev_tests.pop(key, None)
+        elif key in self.keys:
+            self.dev_tests[key] = {"start": time.monotonic() if now is None else now}
+        else:
+            return False
+        self._last.pop(key, None)
+        return True
+
     # ------------------------------------------------------------------ the stream
     def render(self, t: float) -> dict:
         """Colours for every LED, ready to send (brightness, smoothing and colour correction already done)."""
@@ -643,12 +791,95 @@ class LightingEngine:
         frame = self.fx.frame(devs, self.dev_settings)
         for (key, zone), spec in self.tests.items():   # LED-count wizard patterns win over the effect
             frame[(key, zone)] = test_pattern(spec, t)
+        now = time.monotonic()
+        for key, spec in list(self.dev_tests.items()):
+            d = next((x for x in devs if x["key"] == key), None)
+            if d is None or now - spec["start"] > TEST_SECONDS:
+                self.dev_tests.pop(key, None)
+                self._last.pop(key, None)
+                continue
+            frame.update(dot_pattern(d, now - spec["start"]))
         return frame
 
-    def _run(self):
+    def send_frame(self, tick: float, now: float | None = None) -> int:
+        """Work out one frame and send it to every device that's due an update. Returns LEDs streamed.
+        What's recorded in _sent is exactly what went out (before the colour-order byte swap)."""
+        from .fxengine import rate_for
         from .orgb import RGBColor
+        frame = self.render(tick)
+        total = 0
+        now = time.time() if now is None else now
+        with self.lock:
+            for d, k in zip(self.devices, self.keys):
+                ds = self.dev_settings(k)
+                if not ds["enabled"]:
+                    continue
+                cols = []
+                sizes = []
+                for z in d.zones:
+                    zm = frame.get((k, z.name), {})
+                    zc = [zm.get(i, (0, 0, 0)) for i in range(len(z.leds))]
+                    if ds["reverse"]:
+                        zc.reverse()
+                    cols += zc
+                    sizes.append((z.name, len(z.leds)))
+                if not cols:
+                    continue
+                static = ds["method"] == "static"
+                shown = [cols[0]] * len(cols) if static else cols       # Compatibility mode: one colour, really
+                wire = [_reorder(c, ds["order"]) for c in shown]
+                total += len(wire)
+                last = self._last.get(k)
+                if last and last[0] == wire and now - last[1] < 2.0:
+                    continue                        # unchanged: only refresh every 2 s
+                rate = rate_for({"name": d.name, "type": str(d.type).split(".")[-1].replace("DEVICE_TYPE_", "").title(),
+                                 "wireless": any(h in d.name.lower() for h in WIRELESS_HINTS)})
+                due = self._due.get(k)
+                if last and due is not None and now < due - 0.002:
+                    continue                        # each device at the steady rate it can take (fxengine.RATES)
+                # the next frame is due one step later - counted from when this one was due, so the pace stays even
+                # however the loop wobbles; if the PC fell behind, carry on from now (never a queue of old frames)
+                due = (due if due is not None and now - due < 1.0 / rate else now) + 1.0 / rate
+                self._due[k] = due
+                try:
+                    if static:
+                        self._static(d, wire[0])
+                    else:
+                        d.set_colors([RGBColor(*c) for c in wire], fast=True)
+                    self._last[k] = (wire, now)
+                    self.seq += 1
+                    self._sent[k] = {"cols": [tuple(c) for c in shown], "zones": sizes, "reverse": bool(ds["reverse"]),
+                                     "at": now, "seq": self.seq, "method": ds["method"]}
+                    rt = self._rate.setdefault(k, [])
+                    rt.append(now)
+                    while rt and now - rt[0] > 1.0:
+                        rt.pop(0)
+                except (ConnectionError, OSError, BrokenPipeError) as e:
+                    self._fail[k] = {"at": now, "error": str(e) or e.__class__.__name__}
+                    if not getattr(d, "native", False):
+                        raise
+                    self.stats["errors"] += 1          # USB hiccup: reopen on the next frame
+                    self.native_error = f"{d.name}: {e}"
+                    d.close(hand_back=False)
+                except Exception as e:  # noqa: BLE001
+                    self._fail[k] = {"at": now, "error": str(e) or e.__class__.__name__}
+                    self.stats["errors"] += 1
+        self.stats["leds"] = total
+        return total
+
+    def _run(self):
         t0 = time.perf_counter()
         frames, fps_t = 0, time.time()
+        fine = _fine_timer(True)                # Windows: wake on time (1 ms), not every 15.6 ms
+        nxt = time.perf_counter()
+        try:
+            self._loop(t0, frames, fps_t, nxt)
+        finally:
+            if fine:
+                _fine_timer(False)
+
+    def _loop(self, t0, frames, fps_t, nxt):
+        step = 1 / 60
         while not self._stop.is_set():
             if self.client is not None and self.host.crashed():
                 # the lighting service crashed: start it again and carry on with the same effect (the effect
@@ -673,51 +904,7 @@ class LightingEngine:
                     continue
             tick = time.perf_counter()
             try:
-                frame = self.render(tick - t0)
-                total = 0
-                from .fxengine import rate_for
-                with self.lock:
-                    for d, k in zip(self.devices, self.keys):
-                        ds = self.dev_settings(k)
-                        if not ds["enabled"]:
-                            continue
-                        cols = []
-                        for z in d.zones:
-                            zm = frame.get((k, z.name), {})
-                            zc = [zm.get(i, (0, 0, 0)) for i in range(len(z.leds))]
-                            if ds["reverse"]:
-                                zc.reverse()
-                            cols += zc
-                        if not cols:
-                            continue
-                        shown = cols                         # brightness is done by the effect engine
-                        self._live[k] = (shown, time.time(), [(z.name, len(z.leds)) for z in d.zones])
-                        cols = [_reorder(c, ds["order"]) for c in shown]
-                        total += len(cols)
-                        last = self._last.get(k)
-                        now = time.time()
-                        if last and last[0] == cols and now - last[1] < 2.0:
-                            continue                        # unchanged: only refresh every 2 s
-                        rate = rate_for({"name": d.name, "type": str(d.type).split(".")[-1].replace("DEVICE_TYPE_", "").title(),
-                                         "wireless": any(h in d.name.lower() for h in WIRELESS_HINTS)})
-                        if last and now - last[1] < 1.0 / rate:
-                            continue                        # each device at the rate it can take (fxengine.RATES)
-                        try:
-                            if ds["method"] == "static":
-                                if not last or last[0][0] != cols[0] or now - last[1] > 2.0:
-                                    self._static(d, cols[0])
-                            else:
-                                d.set_colors([RGBColor(*c) for c in cols], fast=True)
-                            self._last[k] = (cols, now)
-                        except (ConnectionError, OSError, BrokenPipeError) as e:
-                            if not getattr(d, "native", False):
-                                raise
-                            self.stats["errors"] += 1          # USB hiccup: reopen on the next frame
-                            self.native_error = f"{d.name}: {e}"
-                            d.close(hand_back=False)
-                        except Exception:  # noqa: BLE001
-                            self.stats["errors"] += 1
-                self.stats["leds"] = total
+                self.send_frame(tick - t0)
                 frames += 1
                 self.stats["frames"] += 1
                 if time.time() - fps_t >= 1:
@@ -731,7 +918,56 @@ class LightingEngine:
             except Exception:  # noqa: BLE001
                 log.exception("lighting frame failed")
                 self.stats["errors"] += 1
-            self._stop.wait(max(0.0, 1 / 60 - (time.perf_counter() - tick)))   # a steady 60 frames a second
+            # a steady 60 frames a second, by the clock: each loop starts on its own 1/60 s mark; if the PC was
+            # busy and missed some, skip ahead instead of rushing to catch up
+            nxt += step
+            now = time.perf_counter()
+            if nxt < now - step:
+                nxt = now
+            self._stop.wait(max(0.0, nxt - now))
+
+    def verify(self, log_it: bool = False) -> list[dict]:
+        """Ask the lighting service which colours it holds for each device and compare them with the last frame
+        RigLab sent. A difference means something else changed the lights (another RGB app, the device's own
+        effect) or the frame never arrived. Written to the startup log when log_it."""
+        out = []
+        with self.lock:
+            if self.client is None or not hasattr(self.client, "controller"):
+                return out
+            for i, (d, k) in enumerate(zip(self.devices, self.keys)):
+                if getattr(d, "native", False) or not self.dev_settings(k)["enabled"] or k in self.dev_tests:
+                    continue
+                last = self._last.get(k)
+                if not last:
+                    continue
+                try:
+                    back = self.client.controller(d.id)
+                except Exception as e:  # noqa: BLE001
+                    out.append({"key": k, "ok": None, "say": f"Couldn't read the colours back: {e}"})
+                    continue
+                held = [(c.red, c.green, c.blue) for c in back.colors]
+                want = [tuple(c) for c in last[0]]
+                if self.dev_settings(k)["method"] == "static":
+                    held, want = held[:1], want[:1]
+                diff = sum(1 for a, b in zip(held, want) if max(abs(a[0] - b[0]), abs(a[1] - b[1]), abs(a[2] - b[2])) > 2)
+                diff += abs(len(held) - len(want))
+                ok = diff == 0
+                say = ("matches what RigLab sent" if ok else
+                       f"{diff} of {max(len(want), 1)} LEDs differ from what RigLab sent - another RGB program or the "
+                       f"device's own effect may be changing them")
+                out.append({"key": k, "ok": ok, "say": say, "differ": diff, "leds": len(want)})
+        self.checks = out
+        if log_it and self.hub is not None and hasattr(self.hub, "events"):
+            for c in out:
+                if c["ok"] is False:
+                    try:
+                        self.hub.events.add("lighting", f"Colour check: {c['key']} - {c['say']}")
+                    except Exception:  # noqa: BLE001
+                        pass
+        bad = [c for c in out if c["ok"] is False]
+        if bad:
+            log.warning("colour check: %s", bad)
+        return out
 
     def _static(self, d, c):
         from .orgb import RGBColor
@@ -750,6 +986,48 @@ class LightingEngine:
         self.native = []
         if not keep_service:
             self.host.stop()
+
+
+def _fine_timer(on: bool) -> bool:
+    """Ask Windows for 1 ms timer steps while the lights stream (else waits come in 15.6 ms steps and frames stutter)."""
+    if sys.platform != "win32":
+        return False
+    try:
+        import ctypes
+        winmm = ctypes.WinDLL("winmm")
+        return (winmm.timeBeginPeriod(1) if on else winmm.timeEndPeriod(1)) == 0
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def layout_order(cols: list, zones: list, reverse: bool) -> list:
+    """Colours in the device's own order (as sent) -> layout order (zone by zone, LED 0 first). Only differs
+    when the device is set to Reverse."""
+    if not reverse:
+        return list(cols)
+    out, i = [], 0
+    for _name, n in zones:
+        out += list(reversed(cols[i:i + n]))
+        i += n
+    return out
+
+
+def dot_pattern(d: dict, t: float) -> dict:
+    """The device Test: one white dot stepping through every LED (or zone) of the device in order, everything
+    else dim blue so you can see where the device ends. About 8 LEDs a second (2.5 for a few zones), so one trip
+    round a 16-LED fan takes 2 s."""
+    zones = [z for z in d.get("zones") or [] if int(z.get("leds") or 0) > 0]
+    total = sum(int(z["leds"]) for z in zones)
+    if not total:
+        return {}
+    speed = 2.5 if total <= 12 else 8.0
+    pos = int(t * speed) % total
+    out, i = {}, 0
+    for z in zones:
+        n = int(z["leds"])
+        out[(d["key"], z["name"])] = {k: ((255, 255, 255) if i + k == pos else (0, 0, 40)) for k in range(n)}
+        i += n
+    return out
 
 
 def _hex(h: str):

@@ -297,6 +297,13 @@ class OpenRGBClient:
             self.list_changed = False
             return devs
 
+    def controller(self, i: int) -> "Device":
+        """Read one device again (its colours as the lighting service holds them right now) - used to check that
+        what RigLab sent really arrived."""
+        with self.lock:
+            self._send(i, REQUEST_CONTROLLER_DATA, struct.pack("<I", self.version) if self.version else b"")
+            return Device.parse(self, i, self._read(REQUEST_CONTROLLER_DATA), self.version)
+
     def rescan(self):
         """Ask the service to look for hardware again (newer OpenRGB only; RigLab also restarts it when needed)."""
         self._send(0, REQUEST_RESCAN_DEVICES)

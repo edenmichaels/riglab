@@ -23,7 +23,7 @@ function ledMapView(page) {
   V.drawToolbar = () => {
     const leds = V.fixtures.reduce((a, f) => a + f.count, 0), fans = V.fixtures.filter(f => f.kind === "fan").length;
     toolbar.replaceChildren(
-      h("span.pill.info", `${fans} fans · ${V.fixtures.length} lights · ${leds} individually controlled LEDs`),
+      h("span.pill.info", `${fans} fans · ${V.fixtures.length} lights · ${leds} LEDs`),
       h("div.spacer"),
       h("button.btn.sm" + (V.painting ? ".primary" : ""), { onclick: () => { V.painting = !V.painting; if (V.painting) { page.setState({ effect: "Custom Paint", color: page.o.color || "#00c8ff" }); toast("Paint mode: click LEDs to colour them with the Fill colour (Effect settings)"); } V.drawToolbar(); } }, icon("light"), V.painting ? "Painting…" : "Paint LEDs"),
       h("button.btn.sm", { onclick: () => { if (V.sel) { V.paint[V.sel] = Object.fromEntries([...Array(V.fixtures.find(f => f.id === V.sel).count)].map((_, k) => [String(k), page.o.color])); V.savePaint(); } else toast("Select a fan first", true); } }, "Fill selected"),
@@ -54,15 +54,23 @@ function ledMapView(page) {
   };
 
   // ---- drawing (called every animation frame by the lighting page)
-  /* cols/S: the colours FxLib drew for every LED of the shared space this frame (from the Lighting page) */
-  V.draw = (cols, S) => {
+  /* fr: the frame RigLab really sent (api.light_frame) - this map shows exactly those colours */
+  V.draw = (fr) => {
     if (!V.fixtures.length) { const [ctx, w] = fitCanvas(cv); cv.style.height = "160px"; ctx.fillStyle = css("--muted"); ctx.font = "14px sans-serif"; ctx.fillText("No LEDs mapped yet - set up your fan channels (Devices & setup tab).", 20, 80); return; }
     const maxX = Math.max(5, ...V.fixtures.map(f => f.x + 1)), maxY = Math.max(...V.fixtures.map(f => f.y)) + 1;
     const cell = Math.min(CELL, (cv.getBoundingClientRect().width || 500) / maxX);
     cv.style.height = Math.max(180, maxY * cell) + "px";
     const [ctx, w] = fitCanvas(cv);
     ctx.clearRect(0, 0, w, maxY * cell);
-    if (S && S !== V.S) { V.S = S; V.idx = new Map(S.where.map(([k, z, i], j) => [`${k}|${z}|${i}`, j])); }
+    const sent = {};
+    for (const f of (fr && fr.devices) || []) sent[f.key] = f;
+    const colAt = (key, zone, idx) => {
+      const f = sent[key];
+      if (!f || !f.cols || !f.cols.length) return null;
+      let off = 0;
+      for (const [name, n] of f.zones) { if (name === zone) return idx < n ? f.cols[off + (f.reverse ? n - 1 - idx : idx)] : null; off += n; }
+      return null;
+    };
     V.hits = [];
     V.fixtures.forEach((f) => {
       const cx = (f.x + 0.5) * cell, cy = (f.y + 0.5) * cell - 6, r = Math.min(RING, cell * 0.3);
@@ -73,9 +81,7 @@ function ledMapView(page) {
         const a = k / f.count;
         const px = f.kind === "fan" ? cx + r * Math.cos(2 * Math.PI * a) : cx - cell * 0.4 + cell * 0.8 * (k / Math.max(1, f.count - 1));
         const py = f.kind === "fan" ? cy + r * Math.sin(2 * Math.PI * a) : cy;
-        const j = V.idx ? V.idx.get(`${f.device}|${f.zone}|${f.start + k}`) : undefined;
-        const painted = (V.paint[f.id] || {})[String(k)];
-        const col = page.o.effect === "Custom Paint" && painted ? hexToRgb(painted) : (j !== undefined && cols && cols[j] ? cols[j].map(v => v * 255) : [25, 28, 36]);
+        const col = colAt(f.device, f.zone, f.start + k) || [25, 28, 36];
         const [R, G, B] = col.map(Math.round), dot = Math.max(2.5, Math.min(6, 120 / f.count));
         const g = ctx.createRadialGradient(px, py, 0, px, py, dot * 3); g.addColorStop(0, `rgba(${R},${G},${B},.5)`); g.addColorStop(1, `rgba(${R},${G},${B},0)`);
         ctx.fillStyle = g; ctx.fillRect(px - dot * 3, py - dot * 3, dot * 6, dot * 6);

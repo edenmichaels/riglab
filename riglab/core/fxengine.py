@@ -26,8 +26,10 @@ import numpy as np
 from . import fxcat, fxlib, fxpal, fxspace
 
 # updates a second each kind of device can take safely (SMBus graphics cards and RAM are slow; USB hubs fast)
-RATES = {"hub": 40, "cooler": 30, "board": 30, "strip": 40, "gpu": 15, "ram": 15, "keyboard": 30, "mouse": 20,
-         "mousemat": 20, "speaker": 20, "headset": 20, "other": 25}
+# 3.19: every rate divides the 60-a-second loop evenly, so each device gets frames at a truly steady pace (3.18's
+# "40" for fan hubs really came out as 30, every second loop)
+RATES = {"hub": 30, "cooler": 30, "board": 30, "strip": 30, "gpu": 15, "ram": 15, "keyboard": 30, "mouse": 20,
+         "mousemat": 20, "speaker": 20, "headset": 20, "other": 20}
 WIRELESS_RATE = 10
 # addressable fans and strips show raw values, so they get colour correction; keyboards, mice, speakers, graphics
 # cards and RAM already correct colours themselves
@@ -251,7 +253,8 @@ class FxEngine:
 
     # ---------------------------------------------------------------- space
     def space(self, devices: list[dict]):
-        sig = repr([(d["key"], d.get("type"), [(z["name"], z.get("leds"), z.get("per")) for z in d.get("zones") or []])
+        sig = repr([(d["key"], d.get("type"), d.get("cap"), [(z["name"], z.get("leds"), z.get("per"), z.get("mount"),
+                                                               bool(z.get("unconfirmed"))) for z in d.get("zones") or []])
                     for d in devices]) + repr(self.L.get("space"))
         if sig != self._space_sig:
             ps = fxspace.pieces(devices, self.L.get("space"))
@@ -357,7 +360,18 @@ class FxEngine:
             d = by_key.get(key) or {"key": key}
             ds = dev_settings(key) or {}
             idx = np.concatenate([np.arange(s, s + p["count"]) for p, s in parts])
-            v = cols[idx] * bright * float(ds.get("brightness", 1.0))
+            v = cols[idx].copy()
+            # honest output (3.19): a device that can only show one colour gets one colour (the average of the
+            # effect over it), and so does a fan-hub channel nobody has set up yet
+            if d.get("cap") == "whole":
+                v[:] = v.mean(axis=0)
+            else:
+                j = 0
+                for p, _s in parts:
+                    if p.get("single"):
+                        v[j:j + p["count"]] = v[j:j + p["count"]].mean(axis=0)
+                    j += p["count"]
+            v = v * bright * float(ds.get("brightness", 1.0))
             rate = rate_for(d)
             few = int(sum(p["count"] for p, _ in parts)) <= 4
             tau = 0.5 / rate if flashing else max(0.5 / rate, 0.12 if few else 0.0)

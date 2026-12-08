@@ -91,6 +91,9 @@ Update age, change history, benchmark history, Game Doctor results.
 | `startup_notes` | internal |  | no | riglab/api.py | Start-up notices |
 | `light_state` | read | `get_lighting_devices` | no | riglab/api.py | See your RGB devices |
 | `light_live` | internal |  | no | riglab/api.py | The colours each lighting device shows right now (for the 3D PC on Home) |
+| `light_frame` | internal |  | no | riglab/api.py | The exact colours last sent to each device, and whether each is live (the Lighting diagram) |
+| `light_device_test` | ui-only |  | no | riglab/api.py | Test button: one dot runs through a device's LEDs in order |
+| `light_check` | internal |  | no | riglab/api.py | Compare what the lighting service holds with what RigLab sent (report, startup log) |
 | `light_preview` | ui-only |  | no | riglab/api.py | Try an effect live from the Effects Hub without saving (Cancel goes back) |
 | `light_favourite` | ui-only |  | no | riglab/api.py | Star an effect in the Effects Hub |
 | `light_note_seen` | internal |  | no | riglab/api.py | Dismiss the "your old effect was upgraded" note |
@@ -102,7 +105,7 @@ Update age, change history, benchmark history, Game Doctor results.
 | `light_own_drivers` | ui-only |  | no | riglab/api.py | Experimental own USB drivers (off by default) |
 | `light_set` | action | `set_lighting` | yes | riglab/api.py | Change your lights |
 | `light_device` | action | `set_device_lighting` | yes | riglab/api.py | Change one device's lights |
-| `light_zone` | ui-only |  | no | riglab/api.py | LED zone sizes (setup) |
+| `light_zone` | ui-only |  | no | riglab/api.py | Set up my lighting: a channel's LED count, fan model and where the fans sit |
 | `light_test` | internal |  | no | riglab/api.py | LED zone test pattern (setup) |
 | `light_identify` | ui-only |  | no | riglab/api.py | Flash one device white |
 | `startup_log` | internal |  | no | riglab/api.py | Background event log |

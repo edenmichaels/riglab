@@ -187,7 +187,8 @@ def test_single_led_devices_show_a_smooth_patch_not_a_point():
 
 def test_device_rates_and_colour_correction():
     assert fxengine.rate_for({"name": "Gigabyte RTX 3060", "type": "Gpu"}) == 15
-    assert fxengine.rate_for({"name": "Corsair Lighting Node Pro", "type": "Ledstrip"}) == 40
+    assert fxengine.rate_for({"name": "Corsair Lighting Node Pro", "type": "Ledstrip"}) == 30
+    assert all(60 % r == 0 for r in fxengine.RATES.values()) and 60 % fxengine.WIRELESS_RATE == 0   # steady pace
     assert fxengine.rate_for({"name": "G305", "type": "Mouse", "wireless": True}) == 10
     assert fxengine.gamma_for({"name": "Corsair Lighting Node Pro", "type": "Ledstrip"}, "auto") == 2.2
     assert fxengine.gamma_for({"name": "SteelSeries Apex 3", "type": "Keyboard"}, "auto") == 1.0
@@ -215,12 +216,16 @@ def test_slow_devices_are_smoothed_between_updates():
 
 # ---------------------------------------------------------------------------- the shared space
 def test_layout_puts_things_where_they_are():
+    """3.19: the PC from its glass side (front on the right), keyboard below, speakers left and right."""
     ps = fxspace.pieces(EDEN)
     by = {p["id"]: p for p in ps}
     fans = [p for p in ps if p["shape"] == "ring"]
-    assert len(fans) == 3 and all(p["centre"][2] == 0.5 for p in fans)          # three fans on the front panel
-    assert by["G560|Left Front#0"]["centre"][0] < 0 < by["G560|Right Front#0"]["centre"][0]
-    assert by["Apex 3|Keyboard#0"]["a"][2] > 1.0                                   # keyboard on the desk in front
+    assert len(fans) == 3 and all(p["mount"] == "front" and p["centre"][0] > 0.2 for p in fans)    # down the front
+    assert [p["label"] for p in fans] == ["Fan 1", "Fan 2", "Fan 3"] and fans[0]["centre"][1] > fans[2]["centre"][1]
+    assert by["G560|Left Front#0"]["centre"][0] < -0.8 and by["G560|Right Front#0"]["centre"][0] > 0.8
+    assert by["G560|Left Rear#0"]["centre"][1] > by["G560|Left Front#0"]["centre"][1]           # back block above the front one
+    kb = by["Apex 3|Keyboard#0"]
+    assert kb["a"][1] < 0 and kb["a"][0] < kb["b"][0] and kb["zones_total"] == 10                # a row of 10 below the case
     sp = fxspace.Space(ps)
     u = sp.along("Left to right")
     left_spk = [i for i, w in enumerate(sp.where) if w[1] == "Left Front"][0]
@@ -228,6 +233,24 @@ def test_layout_puts_things_where_they_are():
     assert u[left_spk] == 0 and u[right_spk] == 1                                  # a wave crosses from one speaker to the other
     out = sp.along("Outward")
     assert out[[i for i, w in enumerate(sp.where) if w[0] == "GPU"][0]] < out[left_spk]   # outward: case first, then desk
+    # fans are widened for the effects only (FX_RING), never on the diagram
+    ring = [i for i, w in enumerate(sp.where) if w[0] == "Corsair Lighting Node Pro" and w[2] < 16]
+    assert np.ptp(sp.x[ring]) == pytest.approx(2 * fxspace.FAN_R * fxspace.FX_RING, rel=0.02)
+    assert max(abs(x - 0.30) for x, *_ in fxspace.led_xyz(fans[0])) == pytest.approx(fxspace.FAN_R, rel=0.02)
+
+
+def test_fan_mounts_and_channels_that_are_not_set_up():
+    devs = [{"key": "Hub", "name": "Corsair Lighting Node Pro", "type": "Ledstrip", "zones": [
+        {"name": "Channel 1", "leds": 32, "per": 16, "mount": "top"}, {"name": "Channel 2", "leds": 48, "per": 16}]},
+        {"key": "Board", "name": "Board", "type": "Motherboard", "zones": [{"name": "ARGB", "leds": 30, "unconfirmed": True}]}]
+    ps = fxspace.pieces(devs)
+    top = [p for p in ps if p["zone"] == "Channel 1"]
+    auto = [p for p in ps if p["zone"] == "Channel 2"]
+    assert [p["mount"] for p in top] == ["top", "top"] and all(p["centre"][1] > 1 for p in top)   # a choice wins
+    assert [p["mount"] for p in auto] == ["front", "front", "front"]
+    board = next(p for p in ps if p["key"] == "Board")
+    assert board["single"] and board["shape"] == "line"                         # not set up: shown and sent as one colour
+    assert fxspace.Space(ps).single.sum() == 30
 
 
 def test_moving_a_piece_and_unknown_devices():
