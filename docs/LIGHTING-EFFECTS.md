@@ -1,4 +1,4 @@
-# RigLab lighting effects (3.18)
+# RigLab lighting effects (3.19)
 
 RigLab has 70 lighting effects, picked from the **Effects Hub** (Lighting → **Effects**, or **Effects…** on Home).
 This page lists every effect and how it works, in plain words.
