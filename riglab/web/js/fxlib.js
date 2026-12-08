@@ -80,47 +80,128 @@ const FxLib = (() => {
     if (t === "ledstrip") return "strip";
     return "other";
   }
+  const LY = M.layout;
   const side = (zone, i) => { const z = zone.toLowerCase(); return z.includes("left") ? "left" : z.includes("right") ? "right" : (i % 2 === 0 ? "left" : "right"); };
+  const place = (zone) => { const z = zone.toLowerCase(); return /rear|back|secondary|ambient|top/.test(z) ? "back" : /front|primary|main/.test(z) ? "front" : "other"; };
+  /* what a device can really show (fxspace.capability): perled / zones / whole / notsetup, and per zone */
+  function capability(d) {
+    const r = role(d), method = ((d.settings || {}).method) || "stream";
+    const zones = (d.zones || []).filter(z => (+z.leds || 0) > 0), zc = {};
+    for (const z of zones) zc[z.name] = method === "static" ? "whole" : z.unconfirmed ? "notsetup" : +z.leds === 1 ? "whole" : "perled";
+    const total = zones.reduce((a, z) => a + (+z.leds), 0);
+    if (!zones.length || method === "static" || total === 1) return ["whole", zc];
+    const vals = Object.values(zc);
+    if (vals.every(v => v === "notsetup")) return ["notsetup", zc];
+    const ready = zones.filter(z => zc[z.name] !== "notsetup");          // a channel not set up is labelled on its own
+    if (["keyboard", "speaker", "mouse", "headset", "mousemat"].includes(r) && total <= 24) {
+      for (const z of zones) if (zc[z.name] === "perled") zc[z.name] = "zones";
+      return ["zones", zc];
+    }
+    if (ready.every(z => zc[z.name] === "whole")) return [ready.length === 1 ? "whole" : "zones", zc];
+    return ["perled", zc];
+  }
+  /* the shared layout (fxspace.pieces): the same places the effects use and the Lighting diagram draws */
   function pieces(devices, moved = {}) {
-    const out = [], seen = {}, SLOTS = M.fan_slots;
-    let slot = 0;
+    moved = moved || {};
+    const out = [], used = new Set(), lanesUsed = {}, seen = {}, speakers = { left: [], right: [] };
+    for (const k of Object.keys(LY.LANES)) lanesUsed[k] = 0;
+    let points = 0;
+    const takeFan = (mount) => {
+      const order = LY.MOUNTS[mount] ? LY.MOUNTS[mount].map((_, i) => [mount, i]) : [];
+      for (const slot of [...order, ...LY.AUTO_ORDER, ...LY.MOUNTS.extra.map((_, i) => ["extra", i])]) {
+        const id = slot[0] + ":" + slot[1];
+        if (!used.has(id)) { used.add(id); return [LY.MOUNTS[slot[0]][slot[1]], slot[0]]; }
+      }
+      return [LY.MOUNTS.extra[LY.MOUNTS.extra.length - 1], "extra"];
+    };
+    const takeLane = (pref) => {
+      for (const m of [pref, ...LY.STRIP_AUTO]) {
+        if (LY.LANES[m] && lanesUsed[m] < LY.LANES[m].length) { const [a, b] = LY.LANES[m][lanesUsed[m]]; lanesUsed[m]++; return [a, b, m]; }
+      }
+      const k = lanesUsed.bottom; lanesUsed.bottom++;
+      const y = 0.05 * (k + 1);
+      return [[-0.38, y], [0.12, y], "bottom"];
+    };
+    const takePoint = () => { const i = points++; return i < LY.POINTS_ROW.length ? LY.POINTS_ROW[i] : [-0.38 + 0.06 * (i % 4), 0.31 + 0.04 * (Math.floor(i / 4) - 1)]; };
+    const fanPlan = {};
+    for (const passAuto of [false, true]) for (const d of devices) {
+      if (role(d) !== "hub") continue;
+      for (const z of d.zones || []) {
+        const n = +z.leds || 0, per = +(z.per || 0), mount = z.mount || "auto";
+        if (n <= 0 || !per || n < per || z.unconfirmed || (mount === "auto") !== passAuto) continue;
+        fanPlan[d.key + "\u0000" + z.name] = Array.from({ length: Math.floor(n / per) }, () => takeFan(mount));
+      }
+    }
     for (const d of devices) {
       const r = role(d), k = seen[r] || 0; seen[r] = k + 1;
       const zones = (d.zones || []).filter(z => (+z.leds || 0) > 0);
+      const total = zones.reduce((a, z) => a + (+z.leds), 0);
+      let kbI = 0;
       zones.forEach((z, zi) => {
         const n = +z.leds, per = +(z.per || 0), zn = z.name;
         const add = (pid, start, count, geo) => out.push(Object.assign({ key: d.key, zone: zn, role: r, id: `${d.key}|${zn}#${pid}`, start, count }, geo));
-        if ((r === "hub" || r === "cooler") && per && n >= per) {
-          for (let i = 0; i < Math.floor(n / per); i++) {
-            if (r === "cooler") add(i, i * per, per, { shape: "ring", centre: [0, 0.7 - 0.05 * i, -0.12], plane: "yz", radius: 0.08 });
-            else {
-              let [c, pl] = SLOTS[slot % SLOTS.length];
-              if (slot >= SLOTS.length) c = [c[0] + 0.05 * Math.floor(slot / SLOTS.length), c[1], c[2]];
-              slot++;
-              add(i, i * per, per, { shape: "ring", centre: c, plane: pl, radius: M.fan_r });
-            }
-          }
+        const plan = fanPlan[d.key + "\u0000" + zn];
+        if (r === "hub" && plan) {
+          plan.forEach(([c, mount], i) => add(i, i * per, per, { shape: "ring", centre: [c[0], c[1], 0], plane: "xy", radius: M.fan_r, label: `Fan ${i + 1}`, fan: i + 1, mount }));
           const rest = n % per;
-          if (rest) add("rest", n - rest, rest, { shape: "line", a: [-0.2, 0.06, 0.45], b: [-0.2, 0.06, -0.45] });
-        } else if (r === "cooler") add(0, 0, n, { shape: n >= 4 ? "ring" : "point", centre: [0, 0.7, -0.12], plane: "yz", radius: 0.08 });
-        else if (r === "hub") { const y = 0.08 + 0.06 * zi; add(0, 0, n, { shape: "line", a: [-0.2, y, 0.45], b: [-0.2, y, -0.45] }); }
-        else if (r === "gpu") add(0, 0, n, { shape: n > 1 ? "line" : "point", a: [0.05, 0.36, 0.3], b: [0.05, 0.36, -0.3], centre: [0.05, 0.36, 0] });
-        else if (r === "ram") { const zz = 0.06 + 0.035 * (k * zones.length + zi); add(0, 0, n, { shape: n > 1 ? "line" : "point", a: [0, 0.62, zz], b: [0, 0.86, zz], centre: [0, 0.74, zz] }); }
-        else if (r === "board") {
-          if (n > 2) { const y = 0.04 + 0.05 * zi; add(0, 0, n, { shape: "line", a: [-0.2, y, 0.45], b: [-0.2, y, -0.45] }); }
-          else add(0, 0, n, { shape: "point", centre: [-0.05, 0.5 - 0.08 * zi, -0.05] });
-        } else if (r === "strip") { const y = 0.96 - 0.05 * k; add(0, 0, n, { shape: "line", a: [-0.2, y, 0.45], b: [-0.2, y, -0.45] }); }
-        else if (r === "keyboard") {
-          if (n > 24) add(0, 0, n, { shape: "grid", rows: 6, a: [-0.55, 0, 1.18], b: [0.55, 0, 1.46] });
-          else { const w = 1.1 / zones.length, x0 = -0.55 + w * zi; add(0, 0, n, { shape: n > 1 ? "line" : "point", a: [x0, 0, 1.32], b: [x0 + w, 0, 1.32], centre: [x0 + w / 2, 0, 1.32] }); }
-        } else if (r === "mouse") add(0, 0, n, { shape: "point", centre: [0.8 + 0.06 * zi, 0, 1.36] });
-        else if (r === "mousemat") add(0, 0, n, { shape: "line", a: [0.62, -0.01, 1.2], b: [1.0, -0.01, 1.52] });
-        else if (r === "speaker") {
-          const [cx, cy, cz0] = M.speakers[side(zn, zi)];
-          add(0, 0, n, { shape: "point", centre: [cx, cy, cz0 + (zn.toLowerCase().includes("rear") ? -0.06 : 0.06)] });
-        } else if (r === "headset") add(0, 0, n, { shape: "point", centre: [-0.75, 0.3, 1.0] });
-        else add(0, 0, n, { shape: "line", a: [-0.6, 1.15, -0.65], b: [0.6, 1.15, -0.65] });
+          if (rest) { const [a, b, m] = takeLane("bottom"); add("rest", n - rest, rest, { shape: "line", a: [a[0], a[1], 0], b: [b[0], b[1], 0], label: "Extra LEDs", mount: m }); }
+        } else if (r === "hub") {
+          const [a, b, m] = takeLane(z.unconfirmed ? "bottom" : (LY.LANES[z.mount] ? z.mount : "top"));
+          add(0, 0, n, { shape: "line", a: [a[0], a[1], 0], b: [b[0], b[1], 0], mount: m, single: !!z.unconfirmed, label: z.unconfirmed ? "Not set up" : "Strip" });
+        } else if (r === "cooler") {
+          if (per && n >= per) for (let i = 0; i < Math.floor(n / per); i++) {
+            const [cx, cy] = i < LY.COOLER_SLOTS.length ? LY.COOLER_SLOTS[i] : LY.COOLER_SLOTS[LY.COOLER_SLOTS.length - 1];
+            add(i, i * per, per, { shape: "ring", centre: [cx, cy, 0], plane: "xy", radius: LY.COOLER_R, label: `Fan ${i + 1}`, fan: i + 1 });
+          } else { const [cx, cy] = LY.COOLER_SLOTS[0]; add(0, 0, n, { shape: n >= 4 ? "ring" : "point", centre: [cx, cy, 0], plane: "xy", radius: LY.COOLER_R, label: "Cooler" }); }
+        } else if (r === "gpu") {
+          const [[ax, ay], [bx, by]] = LY.GPU_LINE, dy = -0.04 * zi;
+          if (n > 1) add(0, 0, n, { shape: "line", a: [ax, ay + dy, 0], b: [bx, by + dy, 0], label: "Graphics card" });
+          else add(0, 0, n, { shape: "point", centre: [ax + (bx - ax) * (zi + 0.5) / zones.length, ay, 0], label: "Graphics card" });
+        } else if (r === "ram") {
+          const x = LY.RAM_X0 + LY.RAM_DX * (k * zones.length + zi);
+          if (n > 1) add(0, 0, n, { shape: "line", a: [x, LY.RAM_Y[0], 0], b: [x, LY.RAM_Y[1], 0], label: "RAM" });
+          else add(0, 0, n, { shape: "point", centre: [x, (LY.RAM_Y[0] + LY.RAM_Y[1]) / 2, 0], label: "RAM" });
+        } else if (r === "board" || r === "strip") {
+          if (n > 2) {
+            const pref = (LY.LANES[z.mount] ? z.mount : null) || (r === "board" ? "bottom" : "top");
+            const [a, b, m] = takeLane(pref);
+            add(0, 0, n, { shape: "line", a: [a[0], a[1], 0], b: [b[0], b[1], 0], mount: m, single: !!z.unconfirmed, label: z.unconfirmed ? "Not set up" : "Strip" });
+          } else { const [px, py] = takePoint(); add(0, 0, n, { shape: "point", centre: [px, py, 0], label: zn }); }
+        } else if (r === "keyboard") {
+          const K = LY.KEYBOARD;
+          if (total > 24) { const dy = -0.30 * k; add(0, 0, n, { shape: "grid", rows: 6, a: [K.x0, K.grid_top + dy, LY.DESK_Z], b: [K.x1, K.grid_bottom + dy, LY.DESK_Z], label: "Keys" }); }
+          else {
+            const w = (K.x1 - K.x0) / total, y = K.y - 0.16 * k;
+            const a = [K.x0 + w * (kbI + 0.5), y, LY.DESK_Z], b = [K.x0 + w * (kbI + n - 0.5), y, LY.DESK_Z];
+            if (n > 1) add(0, 0, n, { shape: "line", a, b, block: w, label: zn, zone_index0: kbI, zones_total: total });
+            else add(0, 0, n, { shape: "point", centre: a, block: w, label: zn, zone_index0: kbI, zones_total: total });
+            kbI += n;
+          }
+        } else if (r === "mouse") add(0, 0, n, { shape: "point", centre: [LY.MOUSE[0] + 0.07 * zi + 0.1 * k, LY.MOUSE[1], LY.DESK_Z], label: zn });
+        else if (r === "mousemat") {
+          const [[ax, ay], [bx, by]] = LY.MOUSEMAT;
+          add(0, 0, n, { shape: n > 1 ? "line" : "point", a: [ax, ay, LY.DESK_Z], b: [bx, by, LY.DESK_Z], centre: [(ax + bx) / 2, ay, LY.DESK_Z], label: zn });
+        } else if (r === "speaker") {
+          const s = zones.length > 1 ? side(zn, zi) : (k % 2 === 0 ? "left" : "right");
+          speakers[s].push([z, add, n]);
+        } else if (r === "headset") add(0, 0, n, { shape: "point", centre: [LY.HEADSET[0] + 0.07 * zi, LY.HEADSET[1], LY.DESK_Z], label: zn });
+        else {
+          const [[ax, ay], [bx, by]] = LY.OTHER_LINE, dy = 0.06 * (k + zi);
+          add(0, 0, n, { shape: n > 1 ? "line" : "point", a: [ax, ay + dy, -0.3], b: [bx, by + dy, -0.3], centre: [(ax + bx) / 2, ay + dy, -0.3], label: zn });
+        }
       });
+    }
+    for (const s of ["left", "right"]) {
+      const taken = {};
+      for (const [z, add, n] of speakers[s]) {
+        let where = place(z.name);
+        if (taken[where]) where = ["front", "back", "other"].find(w => !taken[w]) || "other";
+        taken[where] = (taken[where] || 0) + 1;
+        const y = LY.SPEAKER_Y[where] + 0.07 * (taken[where] - 1) * (where !== "front" ? 1 : -1), x = LY.SPEAKER_X[s];
+        const lbl = where[0].toUpperCase() + where.slice(1);
+        if (n > 1) add(0, 0, n, { shape: "line", a: [x - 0.07, y, LY.SPEAKER_Z], b: [x + 0.07, y, LY.SPEAKER_Z], side: s, place: where, label: lbl });
+        else add(0, 0, n, { shape: "point", centre: [x, y, LY.SPEAKER_Z], side: s, place: where, label: lbl });
+      }
     }
     for (const p of out) {
       const m = moved[p.id];
@@ -137,34 +218,32 @@ const FxLib = (() => {
     for (const k of ["centre", "a", "b"]) if (p[k]) p[k] = p[k].map((v, i) => v + d[i]);
     p.moved = true;
   }
-  function ledXyz(p) {
+  /* (x, y, z, a) for every LED of a piece; ringScale > 1 widens rings (what the effects use), the diagram uses 1 */
+  function ledXyz(p, ringScale = 1) {
     const n = Math.max(1, p.count), out = [];
     if (p.shape === "ring") {
-      const [cx, cy, cz] = p.centre, r = p.radius ?? M.fan_r;
-      for (let k = 0; k < n; k++) {
-        const a = k / n, s = Math.sin(TAU * a), c = Math.cos(TAU * a);
-        out.push(p.plane === "xy" ? [cx + r * s, cy + r * c, cz, a] : p.plane === "xz" ? [cx + r * s, cy, cz + r * c, a] : [cx, cy + r * c, cz + r * s, a]);
-      }
+      const [cx, cy, cz] = p.centre, r = (p.radius ?? M.fan_r) * ringScale;
+      for (let k = 0; k < n; k++) { const a = k / n, s = Math.sin(TAU * a), c = Math.cos(TAU * a); out.push([cx + r * s, cy + r * c, cz, a]); }
     } else if (p.shape === "line") {
       for (let k = 0; k < n; k++) { const f = n > 1 ? k / (n - 1) : 0.5; out.push([0, 1, 2].map(i => p.a[i] + (p.b[i] - p.a[i]) * f).concat([f])); }
     } else if (p.shape === "grid") {
       const rows = p.rows || 6, cols = Math.max(1, Math.ceil(n / rows));
       for (let k = 0; k < n; k++) {
-        const r = Math.floor(k / cols), c = k % cols, fx = cols > 1 ? c / (cols - 1) : 0.5, fz = rows > 1 ? r / (rows - 1) : 0.5;
-        out.push([p.a[0] + (p.b[0] - p.a[0]) * fx, p.a[1], p.a[2] + (p.b[2] - p.a[2]) * fz, fx]);
+        const r = Math.floor(k / cols), c = k % cols, fx = cols > 1 ? c / (cols - 1) : 0.5, fy = rows > 1 ? r / (rows - 1) : 0.5;
+        out.push([p.a[0] + (p.b[0] - p.a[0]) * fx, p.a[1] + (p.b[1] - p.a[1]) * fy, p.a[2], fx]);
       }
     } else { const [cx, cy, cz] = p.centre; for (let k = 0; k < n; k++) out.push([cx, cy, cz, k / n]); }
     return out;
   }
   function space(ps) {
-    const S = { pieces: ps, x: [], y: [], z: [], a: [], fi: [], ring: [], cx: [], cy: [], cz: [], few: [], where: [] };
+    const S = { pieces: ps, x: [], y: [], z: [], a: [], fi: [], ring: [], cx: [], cy: [], cz: [], few: [], single: [], where: [] };
     const perKey = {};
     for (const p of ps) perKey[p.key] = (perKey[p.key] || 0) + p.count;
     ps.forEach((p, i) => {
       const c = centre(p);
-      ledXyz(p).forEach(([x, y, z, a], k) => {
+      ledXyz(p, LY.FX_RING).forEach(([x, y, z, a], k) => {
         S.x.push(x); S.y.push(y); S.z.push(z); S.a.push(a); S.fi.push(i); S.ring.push(p.shape === "ring");
-        S.cx.push(c[0]); S.cy.push(c[1]); S.cz.push(c[2]); S.few.push(perKey[p.key] <= 4); S.where.push([p.key, p.zone, p.start + k]);
+        S.cx.push(c[0]); S.cy.push(c[1]); S.cz.push(c[2]); S.few.push(perKey[p.key] <= 4); S.single.push(!!p.single); S.where.push([p.key, p.zone, p.start + k]);
       });
     });
     S.n = S.x.length; S.nf = Math.max(1, ps.length);
@@ -191,7 +270,7 @@ const FxLib = (() => {
   // ------------------------------------------------------------------ what an effect gets (Ctx)
   function ctx(S, t, P, { hour = 12, inputs = {}, c1 = "#00c8ff", c2 = "#ff00a0", custom = null } = {}) {
     const cols = palColours(P.palette || "Rainbow", c1, c2, custom);
-    const c = { S, n: S.n, t, hour, P, inputs, x: S.x, y: S.y, z: S.z, a: S.a, fi: S.fi, ring: S.ring, r: S.r, cx: S.cx, cy: S.cy, cz: S.cz,
+    const c = { S, n: S.n, nf: S.nf, t, hour, P, inputs, x: S.x, y: S.y, z: S.z, a: S.a, fi: S.fi, ring: S.ring, r: S.r, cx: S.cx, cy: S.cy, cz: S.cz,
       X: norm(S, "x"), Y: norm(S, "y"), Z: norm(S, "z"), u: along(S, P.direction), lo: S.lo, hi: S.hi, size: +(P.size ?? 1) || 1,
       blur: 1 + 0.5 * Math.max(0, (+(P.speed ?? 1) || 1) - 1),
       pal: (v) => sample(cols, v, true), palc: (v) => sample(cols, v, false),
@@ -223,16 +302,16 @@ const FxLib = (() => {
       return c.pal(v / 8 + 0.5 + t * 0.02); }); },
     "Noise": (c) => { const s = 2 / c.size, o = Math.trunc(c.p("detail", 2)); return each(c, i => c.pal(fbm(c.x[i] * s, c.y[i] * s + c.z[i] * 0.7 * s, c.t * 0.15, o) * 1.6 + c.t * 0.01)); },
     "Palette Flow": (c) => each(c, i => c.pal(c.u[i] / c.size + c.p("swirl", 0.4) * 0.5 * (vnoise(c.x[i] * 2, c.y[i] * 2, c.t * 0.1) - 0.5) - c.t * 0.08)),
-    "Aurora": (c) => { const kn = Math.trunc(c.p("ribbons", 2)), hgt = +c.p("height", 0.6); const base = mul(c.pal(0), 0.04);
+    "Aurora": (c) => { const kn = Math.trunc(c.p("ribbons", 2)), hgt = +c.p("height", 0.6); const base = mul(c.pal(0), 0.08);
       return each(c, i => { let o = base;
         for (let k = 0; k < kn; k++) {
-          const yc = 0.25 + 0.55 * vnoise(c.x[i] * 1.2 + k * 5.3, c.z[i] * 0.8, c.t * 0.08 + k), w = 0.06 + 0.16 * hgt;
+          const yc = 0.08 + 0.8 * vnoise(c.x[i] * 1.2 + k * 5.3, c.z[i] * 0.8, c.t * 0.08 + k), w = 0.06 + 0.16 * hgt;
           const b = bump(c.Y[i] - yc, w) * (0.55 + 0.45 * vnoise(c.x[i] * 4 + k, c.z[i] * 3, c.t * 0.3));
           o = add3(o, mul(c.pal(0.22 * k + 0.15 * c.x[i] + c.t * 0.02), b));
         } return o; }); },
     "Lava Lamp": (c) => { const kn = Math.trunc(c.p("blobs", 5)), B = [];
       for (let k = 0; k < kn; k++) B.push([0.5 + 0.35 * Math.sin(c.t * 0.13 * (1 + 0.3 * h1(k)) + k * 2.1), 0.5 + 0.45 * Math.sin(c.t * 0.09 * (1 + 0.5 * h1(k + 7)) + k * 1.3), 0.5 + 0.4 * Math.sin(c.t * 0.07 + k * 3.7)]);
-      return each(c, i => { let f = 0; for (const [bx, by, bz] of B) f += (0.12 * c.size) ** 2 / ((c.X[i] - bx) ** 2 + (c.Y[i] - by) ** 2 + 0.5 * (c.Z[i] - bz) ** 2 + 0.004);
+      return each(c, i => { let f = 0; for (const [bx, by, bz] of B) f += (0.19 * c.size) ** 2 / ((c.X[i] - bx) ** 2 + (c.Y[i] - by) ** 2 + 0.5 * (c.Z[i] - bz) ** 2 + 0.004);
         return mul(c.pal(0.15 + 0.6 * clamp(f / 3, 0, 1) + c.t * 0.01), 0.18 + 0.82 * smoothstep(0.8, 1.6, f)); }); },
     "Ocean Tide": (c) => { const s = c.size; return each(c, i => {
       const wave = 0.5 + 0.5 * Math.sin(c.u[i] * 6 / s - c.t * 0.9 + 0.8 * Math.sin(c.u[i] * 2.3 / s + c.t * 0.3));
@@ -269,7 +348,7 @@ const FxLib = (() => {
       const n = fbm(c.x[i] * s, c.y[i] * s + c.t * 0.03, c.z[i] * s, 2), g = c.p("sparkle", 0.3) * smoothstep(0.8, 1, vnoise(c.x[i] * 9, c.y[i] * 9 + c.z[i] * 5, c.t * 0.4)) * 0.7;
       const o = mul(c.pal(0.1 + n * 0.7), 0.55 + 0.45 * n); return [o[0] + g, o[1] + g, o[2] + g]; }); },
     // Motion & Flow
-    "Rainbow Wave": (c) => each(c, i => c.pal(c.u[i] / c.size - c.t * 0.25)),
+    "Rainbow Wave": (c) => each(c, i => c.pal(c.u[i] * 0.85 / c.size - c.t * 0.25)),
     "Gradient Sweep": (c) => each(c, i => c.pal(c.u[i] * 0.7 / c.size - c.t * 0.2)),
     "Colour Wipe": (c) => { const e = +c.p("edge", 0.15), cyc = c.t * 0.25, k = Math.floor(cyc), f = cyc - k, p = f * (1 + 4 * e) - 2 * e;
       const A = c.pal(k * 0.29), B = c.pal((k + 1) * 0.29); return each(c, i => mix3(A, B, smoothstep(p + e, p - e, c.u[i]))); },
@@ -314,7 +393,7 @@ const FxLib = (() => {
     "Fire": (c) => { const s = 1 / c.size, H = Math.max(0.2, +c.p("height", 0.7)); return each(c, i => {
       const n = fbm(c.x[i] * 3 * s, c.Y[i] * 2.5 * s - c.t * 1.2, c.z[i] * 2 * s + c.t * 0.2, 3); return c.palc(clamp((1 - c.Y[i] / H) * 0.9 + (n - 0.5) * 0.9, 0, 1)); }); },
     "Candle": (c) => { const fl = +c.p("flicker", 0.4), col = c.colour("color", "#ff9330"); return each(c, i => {
-      const n = fbm(c.t * 1.8 * (0.3 + fl), c.fi[i] * 1.3, 0.5 + c.Y[i] * 0.8, 2); return mul(col, clamp(0.8 + (n - 0.5) * 0.7 * fl, 0, 1)); }); },
+      const n = fbm(c.t * 1.8 * (0.3 + fl), c.fi[i] * 1.3 + 0.5 * Math.cos(TAU * c.a[i]), 0.5 + c.Y[i] * 0.8 + 0.5 * Math.sin(TAU * c.a[i]), 2); return mul(col, clamp(0.8 + (n - 0.5) * 0.7 * fl, 0, 1)); }); },
     "Embers": (c) => each(c, i => {
       const g = smoothstep(0.35, 0.9, vnoise(c.x[i] * 5, c.y[i] * 5 + c.t * 0.05, c.z[i] * 5 + c.t * 0.12)), b = vnoise(c.x[i] * 3 + 9, c.y[i] * 3, c.t * 0.25);
       return c.palc(clamp((0.08 + c.p("glow", 0.6) * g * (0.4 + 0.6 * b)) * 1.4, 0, 1)); }),
@@ -322,13 +401,15 @@ const FxLib = (() => {
       const I = Math.floor(c.x[i] * 997 + 0.5), J = Math.floor(c.y[i] * 991 + 0.5), K = Math.floor(c.z[i] * 983 + 0.5) + c.fi[i] * 7;
       const on = h3(I, J, K) < dens ? 1 : 0, per = 3 + 3 * h3(I + 1, J, K), b = (0.5 - 0.5 * Math.cos(TAU * (c.t / per + h3(I, J + 1, K)))) ** 3;
       return add3(bg, mul(c.pal(h3(I, J, K + 1)), b * on)); }); },
-    "Fireflies": (c) => { const kn = Math.trunc(c.p("count", 8)), span = [0, 1, 2].map(i => c.hi[i] - c.lo[i]), F = [];
-      for (let k = 0; k < kn; k++) F.push([c.lo[0] + span[0] * (0.5 + 0.45 * Math.sin(c.t * 0.11 * (1 + h1(k)) + TAU * h1(k + 1))),
-        c.lo[1] + span[1] * (0.5 + 0.45 * Math.sin(c.t * 0.09 * (1 + h1(k + 20)) + TAU * h1(k + 21))), c.lo[2] + span[2] * (0.5 + 0.45 * Math.sin(c.t * 0.07 * (1 + h1(k + 40)) + TAU * h1(k + 41))),
-        (0.5 - 0.5 * Math.cos(TAU * (c.t * 0.25 * (0.6 + 0.8 * h1(k + 2)) + h1(k + 3)))) ** 2, c.pal(h1(k + 4))]);
-      return each(c, i => { let o = [0, 0, 0]; for (const [px, py, pz, g, col] of F) o = add3(o, mul(col, bump(Math.hypot(c.x[i] - px, c.y[i] - py, c.z[i] - pz), 0.18) * g)); return o; }); },
+    "Fireflies": (c) => { const kn = Math.trunc(c.p("count", 8)), F = [];
+      if (!c.n) return [];
+      for (let k = 0; k < kn; k++) { const cyc = c.t * 0.25 * (0.6 + 0.8 * h1(k + 2)) + h1(k + 3), slot = Math.floor(cyc), pf = Math.min(c.nf - 1, Math.trunc(h3(slot, k, 7) * c.nf));
+        const on = []; for (let i = 0; i < c.n; i++) if (c.fi[i] === pf) on.push(i);
+        const j = on.length ? on[Math.min(on.length - 1, Math.trunc(h3(slot, k, 8) * on.length))] : 0;
+        F.push([c.x[j] + 0.06 * Math.sin(c.t * 0.7 + k), c.y[j] + 0.05 * Math.sin(c.t * 0.53 + 2 * k), c.z[j], (0.5 - 0.5 * Math.cos(TAU * (cyc - slot))) ** 2, c.pal(h1(k + 4))]); }
+      return each(c, i => { let o = [0, 0, 0]; for (const [px, py, pz, g, col] of F) o = add3(o, mul(col, bump(Math.sqrt((c.x[i] - px) ** 2 + (c.y[i] - py) ** 2 + (c.z[i] - pz) ** 2), 0.12) * g)); return o; }); },
     "Rain": (c) => { const tail = +c.p("tail", 0.2), dens = +c.p("density", 0.5); return each(c, i => {
-      const [cid, head, trail] = falling(c, i, 0.7, tail, 0.06); return mul(c.pal(0.5 + 0.2 * h1(cid)), Math.max(head, trail) * (h1(cid + 9) < dens ? 1 : 0)); }); },
+      const [cid, head, trail, slot] = falling(c, i, 0.7, tail, 0.06); return mul(c.pal(0.5 + 0.2 * h1(cid)), Math.max(head, trail) * (h3(cid, slot, 9) < dens ? 1 : 0)); }); },
     "Snowfall": (c) => { const dens = +c.p("density", 0.5), bg = mul(c.pal(0.1), 0.04), w = c.pal(0); return each(c, i => {
       const cid = column(c, i), f = frac(c.t * 0.08 * (0.6 + 0.6 * h1(cid)) + h1(cid + 5)), drop = 1.15 - f * 1.3, sway = 0.03 * Math.sin(c.t * 0.8 + cid);
       return add3(bg, mul(w, bump(c.Y[i] - drop + sway, 0.05) * (h1(cid + 9) < dens ? 1 : 0))); }); },
@@ -341,13 +422,14 @@ const FxLib = (() => {
       const base = c.pal(0.2 + 0.3 * fbm(c.x[i] * 2, c.y[i] * 2, c.t * 0.05)), spot = smoothstep(0.62, 0.85, vnoise(c.x[i] * 6 + sway * 2, c.y[i] * 6 + c.t * 0.1, c.z[i] * 6));
       return add3(add3(mul(base, 0.35), [spot * 0.8, 0.95 * spot * 0.8, 0.6 * spot * 0.8]), mul(base, spot * 0.3)); }); },
     "Sunrise / Sunset": (c) => { const hz = byHour(SKY, c.hour, 1), sk = byHour(SKY, c.hour, 2); return each(c, i => mix3(hz, sk, smoothstep(0, 1, c.Y[i]))); },
-    "Galaxy Spin": (c) => { const arms = +c.p("arms", 2), tw = +c.p("twist", 1.2); return each(c, i => {
-      const dx = c.x[i], dy = c.y[i] - 0.55, ang = Math.atan2(dy, dx) / TAU, rad = Math.sqrt(dx * dx + dy * dy + (c.z[i] * 0.3) ** 2);
+    "Galaxy Spin": (c) => { const arms = +c.p("arms", 2), tw = +c.p("twist", 1.2), half = Math.max(1e-6, Math.max(c.hi[0] - c.lo[0], c.hi[1] - c.lo[1]) / 2);
+      const mx = (c.lo[0] + c.hi[0]) / 2, my = (c.lo[1] + c.hi[1]) / 2; return each(c, i => {
+      const dx = (c.x[i] - mx) / half, dy = (c.y[i] - my) / half, ang = Math.atan2(dy, dx) / TAU, rad = Math.sqrt(dx * dx + dy * dy + (c.z[i] * 0.3) ** 2);
       const arm = (0.5 + 0.5 * Math.cos(TAU * (ang * arms + rad * tw * 2 - c.t * 0.08))) ** 3, core = bump(rad, 0.15) * 0.6;
       const o = mul(c.pal(rad * 0.8 + c.t * 0.01), 0.06 + 0.9 * arm * (1 - 0.3 * Math.min(rad, 1))); return [o[0] + core, o[1] + core, o[2] + core]; }); },
     "Meteor Shower": (c) => { const kn = Math.trunc(c.p("count", 4)), tail = +c.p("tail", 0.3), dx = 0.514, dy = -0.857, span = [0, 1, 2].map(i => c.hi[i] - c.lo[i]), Ms = [], col = c.pal(0.8);
-      for (let k = 0; k < kn; k++) { const q = c.t * 0.35 * (0.7 + 0.6 * h1(k)) + h1(k + 1), slot = Math.floor(q), f = q - slot;
-        const sx = c.lo[0] + span[0] * h3(slot, k, 1) - 0.6, sy = c.hi[1] + 0.3; Ms.push([sx + dx * f * 2.2, sy + dy * f * 2.2, smoothstep(0, 0.1, f) * smoothstep(1, 0.8, f)]); }
+      for (let k = 0; k < kn; k++) { const q = c.t * 0.26 * (0.7 + 0.6 * h1(k)) + h1(k + 1), slot = Math.floor(q), f = q - slot;
+        const sx = c.lo[0] + span[0] * h3(slot, k, 1) - 0.6, sy = c.hi[1] + 0.3; Ms.push([sx + dx * f * 3.0, sy + dy * f * 3.0, smoothstep(0, 0.1, f) * smoothstep(1, 0.8, f)]); }
       return each(c, i => { let o = [0, 0, 0];
         for (const [hx, hy, env] of Ms) { const s = (c.x[i] - hx) * dx + (c.y[i] - hy) * dy, q2 = -(c.x[i] - hx) * dy + (c.y[i] - hy) * dx;
           const hw = 0.08 * c.blur, v = bump(q2, 0.07) * (bump(s, hw) + Math.exp(Math.min(s, 0) / Math.max(0.02, tail)) * smoothstep(hw, -hw, s) * 0.8); o = add3(o, mul(col, v * env)); }
@@ -363,10 +445,10 @@ const FxLib = (() => {
       const line = Math.max(...[c.x[i], c.y[i], c.z[i]].map(q => bump(Math.abs(frac(q * s + 0.5) - 0.5), 0.08))), scan = bump(cdist(c.u[i], head), 0.06);
       return add3(add3(mul(A, line * 0.35), mul(B, scan)), mul(C, line * scan)); }); },
     "Data Stream": (c) => { const tail = +c.p("tail", 0.35), dens = +c.p("density", 0.5), col = c.pal(0.3); return each(c, i => {
-      const [cid, head, trail] = falling(c, i, 0.9, tail, 0.08), on = h1(cid + 9) < dens ? 1 : 0, w = head * on * 0.85;
+      const [cid, head, trail, slot] = falling(c, i, 0.9, tail, 0.09), on = h3(cid, slot, 9) < dens ? 1 : 0, w = head * on * 0.85;
       const o = mul(col, trail * on); return [o[0] + w, o[1] + w, o[2] + w]; }); },
     "Reactor Core": (c) => { const cs = 0.15 + +c.p("core", 0.4) * 0.4, pulse = 0.7 + 0.3 * Math.sin(c.t * 2), ph = frac(c.t * 0.4), A = c.pal(0.6), Z = mul(c.pal(0.9), 0.05);
-      return each(c, i => add3(add3(mul(A, bump(c.r[i], cs) * pulse), mul(c.pal(0.2 + c.r[i] * 0.3), bump(c.r[i] - ph, 0.08) * (1 - ph) * smoothstep(0, 0.08, ph))), Z)); },
+      return each(c, i => add3(add3(mul(A, bump(c.r[i], cs) * pulse), mul(c.pal(0.2 + c.r[i] * 0.3), bump(c.r[i] - ph, 0.08) * (1 - 0.6 * ph) * smoothstep(0, 0.08, ph) * smoothstep(1, 0.85, ph))), Z)); },
     "Hyperspace": (c) => { const dens = +c.p("density", 0.5); return each(c, i => {
       const dx = c.x[i], dy = c.y[i] - 0.55, lane = Math.floor((Math.atan2(dy, dx) / TAU + 0.5) * 48), rad = Math.hypot(dx, dy);
       const f = frac(c.t * 0.6 * (0.6 + 0.8 * h1(lane)) + h1(lane + 3)), head = f * 1.6 - 0.1;
@@ -420,8 +502,9 @@ const FxLib = (() => {
   function column(c, i) { return Math.floor(c.x[i] * 6) + 31 * Math.floor(c.z[i] * 6); }
   function falling(c, i, speed, tail, hw) {
     hw *= c.blur;
-    const cid = column(c, i), f = frac(c.t * speed * (0.6 + 0.6 * h1(cid)) * 0.5 + h1(cid + 5)), top = 1 + 3 * hw, drop = top - f * (top + 0.2 + tail * 4 + 3 * hw), d = c.Y[i] - drop;
-    return [cid, bump(d, hw), Math.exp(-Math.max(d, 0) / Math.max(0.02, tail)) * smoothstep(-hw, hw, d) * 0.6];
+    const cid = column(c, i), q = c.t * speed * (0.6 + 0.6 * h1(cid)) * 0.5 + h1(cid + 5), slot = Math.floor(q), f = q - slot;
+    const top = 1 + 3 * hw, drop = top - f * (top + 0.2 + tail * 4 + 3 * hw), d = c.Y[i] - drop;
+    return [cid, bump(d, hw), Math.exp(-Math.max(d, 0) / Math.max(0.02, tail)) * smoothstep(-hw, hw, d) * 0.6, slot];
   }
   function audio(c) {
     const a = c.inputs.audio || {};
@@ -529,14 +612,16 @@ const FxLib = (() => {
       load: { CPU: (sm.cpu_load ?? 35) / 100, GPU: (sm.gpu_load ?? 20) / 100 }, health: [0.1, 0.85, 0.45], pulses, screen };
   }
   function nowHour() { const d = new Date(); return d.getHours() + d.getMinutes() / 60 + d.getSeconds() / 3600; }
-  /* Draw a set of LEDs seen from the front and a little above: the case, with the desk in front of it. */
-  function project(x, y, z) { return [x - z * 0.3, -y + z * 0.5]; }
+  /* A small picture of a set of LEDs, laid out like the Lighting diagram (the Effects Hub's tiles - what an effect
+     WOULD look like on a typical setup; the real lights are always shown by lightdiagram.js). */
+  function project(x, y) { return [x, -y]; }
   function drawRig(cv, S, cols, { glow = true, dot = 1, bg = null } = {}) {
     const [ctx, w, hh] = fitCanvas(cv);
     ctx.clearRect(0, 0, w, hh);
     if (bg) { ctx.fillStyle = bg; ctx.fillRect(0, 0, w, hh); }
     if (!S.n) return;
-    const P = S.x.map((x, i) => project(x, S.y[i], S.z[i]));
+    const P = [];
+    for (const p of S.pieces) for (const [x, y] of ledXyz(p, 1)) P.push(project(x, y));
     const xs = P.map(p => p[0]), ys = P.map(p => p[1]);
     const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
     const pad = 10, k = Math.min((w - pad * 2) / Math.max(0.2, x1 - x0), (hh - pad * 2) / Math.max(0.2, y1 - y0));
@@ -588,7 +673,43 @@ const FxLib = (() => {
     S.where.forEach(([key], i) => { (out[key] ||= []).push(cols[i].map(v => v * 255 * br)); });
     return out;
   }
-  return { hash32, h1, h3, vnoise, fbm, sample, palColours, palResolve, PAL_NAMES, hexRgb, role, pieces, centre, space, along, norm, render,
+  /* what a device that can only show one colour (or a channel nobody has set up) really gets: the average of the
+     effect over it (fxengine.frame does the same before sending) */
+  function honest(S, cols, devices) {
+    const caps = {};
+    for (const d of devices || []) caps[d.key] = d.cap || capability(d)[0];
+    const groups = new Map();
+    S.where.forEach(([key], i) => {
+      const g = caps[key] === "whole" ? "d:" + key : S.single[i] ? "p:" + S.fi[i] : null;
+      if (g) { if (!groups.has(g)) groups.set(g, []); groups.get(g).push(i); }
+    });
+    if (!groups.size) return cols;
+    const out = cols.map(c => c.slice());
+    for (const idx of groups.values()) {
+      const m = [0, 1, 2].map(j => idx.reduce((a, i) => a + cols[i][j], 0) / idx.length);
+      for (const i of idx) out[i] = m.slice();
+    }
+    return out;
+  }
+  /* the device Test (lighting.dot_pattern): one white dot through every LED or zone in order, the rest dim blue */
+  function dotPattern(d, t) {
+    const zones = (d.zones || []).filter(z => (+z.leds || 0) > 0), total = zones.reduce((a, z) => a + (+z.leds), 0), out = {};
+    if (!total) return out;
+    const pos = Math.floor(t * (total <= 12 ? 2.5 : 8)) % total;
+    let i = 0;
+    for (const z of zones) { out[z.name] = Array.from({ length: +z.leds }, (_, k) => i + k === pos ? [255, 255, 255] : [0, 0, 40]); i += +z.leds; }
+    return out;
+  }
+  /* the LED-count wizard's patterns (lighting.test_pattern) */
+  const TEST_COLOURS = [[255, 0, 0], [0, 255, 0], [0, 80, 255], [255, 200, 0], [255, 0, 255], [0, 255, 255], [255, 255, 255], [255, 90, 0]];
+  function testPattern(spec, n) {
+    if (spec.kind === "solid") return Array.from({ length: n }, () => [255, 255, 255]);
+    if (spec.kind === "fans") { const per = Math.max(1, +spec.per || 1); return Array.from({ length: n }, (_, i) => TEST_COLOURS[Math.floor(i / per) % TEST_COLOURS.length].slice()); }
+    const last = (+spec.count || n) - 1;
+    return Array.from({ length: n }, (_, i) => i === last ? [255, 0, 0] : i < last ? [0, 0, 60] : [0, 0, 0]);
+  }
+  const rateFor = (d) => d.wireless ? M.wireless_rate : (M.rates[role(d)] || 25);
+  return { LY, capability, ledXyz, honest, dotPattern, testPattern, rateFor, hash32, h1, h3, vnoise, fbm, sample, palColours, palResolve, PAL_NAMES, hexRgb, role, pieces, centre, space, along, norm, render,
     FX, EFFECTS, BY_NAME, resolve, defaults, search, DEMO_DEVICES, validHex, cleanCustom, smoothstep, renderAvg, withSamples, clock,
     previewInputs, nowHour, project, drawRig, partSpace, partColours };
 })();

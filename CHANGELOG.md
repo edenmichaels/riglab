@@ -3,6 +3,37 @@
 Version numbers: MAJOR.MINOR.PATCH. MINOR for new features (like 3.13), PATCH for fixes only (3.13.1).
 The full plain-English notes for each version are in README.txt ("NEW IN ...") and are what the update screen shows.
 
+## 3.19.0 - Per-LED control that really works, and a labelled lighting diagram
+- **Root cause of fans changing as one, fixed:** a fan-hub channel nobody had set up (a Lighting Node Pro can't say
+  what's plugged in) was laid out as one line running front-to-back through the case, so a left-to-right effect gave
+  every LED on it the same colour, and the old preview drew it as one diagonal line. Even with fans set up, each fan
+  was a tiny patch of the whole desk, so all its LEDs got nearly the same colour. Now: a new shared layout (the PC
+  from its glass side, fans as rings where they're mounted), fans widened 2.5x inside the effects so movement shows
+  round each fan, and a channel that isn't set up is honestly sent one colour and labelled "Not set up"
+- **Set up my lighting:** walks through every channel that isn't set up (fan model, number of fans, where they sit
+  or where a strip runs). The LED count is sent to the channel through the SDK every time RigLab starts, and RigLab
+  checks it stuck. Logged in Change history with Undo
+- **Direct mode:** every device is switched to Direct on start, after a rescan, after wake from sleep and when an
+  effect is reapplied - sent again even if the device says it's already there (hardware drops back while asleep)
+- **Steady frames:** device rates now divide the 60-a-second loop exactly (hubs, strips and keyboards 30, mice and
+  speakers 20, GPUs and RAM 15, wireless 10); frames are paced by the clock, never queued; Windows' 1 ms timer while
+  streaming. Measured updates a second are shown per device
+- **Honest labels:** Per-LED, Zones, Whole device or Not set up on every device and channel; devices that can only
+  show one colour (and Compatibility mode) are sent one colour; the screens no longer say every LED changes on its own
+- **New Lighting diagram** (lightdiagram.js): case outline with numbered fan rings, strips as lines, the keyboard's
+  zones below, speakers' front/back zones left and right, every device named, capability tags, hover for device /
+  channel / fan / LED number / colour, click to open setup, colour key, soft glow that never blurs LEDs together,
+  fits every window size, theme and text size. Layout (Advanced) drags lights on the same picture
+- **Single source of truth:** the diagram, the LED map, the Hub's picture and the 3D PC on Home show only the colours
+  really sent (api.light_frame / light_live), with a Live sign and "not responding" / "couldn't send" warnings. The
+  colours the lighting service holds are read back and compared a few seconds after connecting and in the report;
+  differences go to the startup log
+- **Test button** per device: one dot through its LEDs or zones in order (twice, then stops)
+- **Effects checked per device kind:** Rainbow Wave, Fireflies, Rain, Data Stream, Galaxy Spin, Meteor Shower,
+  Reactor Core, Aurora, Lava Lamp and Candle adjusted so they show detail on fans and reach the keyboard and speakers
+- Demo mode: Eden's rig (Lighting Node Pro with 3 front fans and 1 back fan, Apex 3, G560, plus a header not set up)
+- Older settings load; 3.18's dragged positions (old top-down layout) are reset once
+
 ## 3.18.0 - New lighting effects and the Effects Hub
 - **70 new effects, all RigLab's own code** (clean-room, from the general idea and standard maths only), in six
   groups: Smooth & Ambient, Motion & Flow, Nature & Elements, Energy & Sci-Fi, Reactive and Simple.

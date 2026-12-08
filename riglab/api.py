@@ -665,6 +665,7 @@ class Api(AssistantApiPart, AssistantChatPart):
                 "own_drivers": bool(e.L.get("own_drivers")), "user_openrgb": h.using_user_copy,
                 "native_supported": __import__("riglab.core.devices", fromlist=["x"]).supported_list(),
                 "setup": [{"key": d["key"], "zone": z["name"]} for d in devs for z in d["zones"] if z.get("unconfirmed")],
+                "checks": list(e.checks), "mounts": dict(fxspace.MOUNT_NAMES),
                 "boot": boot_words(getattr(self._app, "lightwatch", None)),
                 "last_effect": e.L.get("last_effect") or "Rainbow Wave"}
 
@@ -675,6 +676,26 @@ class Api(AssistantApiPart, AssistantChatPart):
                     "devices": self._light.live_colours()}
         except Exception:  # noqa: BLE001
             return {"ok": False, "running": False, "devices": []}
+
+    def light_frame(self):
+        """The exact colours RigLab last sent to each device, with whether each one is live (the Lighting diagram
+        asks about 15 times a second while it's on screen - it draws only this, never its own guess)."""
+        e = self._light
+        try:
+            return {"ok": True, "running": bool(e.client) and not e.paused, "seq": e.seq, "devices": e.frame_view()}
+        except Exception:  # noqa: BLE001
+            return {"ok": False, "running": False, "seq": 0, "devices": []}
+
+    def light_device_test(self, key, on=True):
+        """The Test button on a device: one dot runs through its LEDs (or zones) in order, twice, then stops."""
+        return {"ok": self._light.device_test(key, bool(on))}
+
+    def light_check(self):
+        """Compare the colours the lighting service holds with what RigLab sent (the report and the startup log)."""
+        try:
+            return {"ok": True, "checks": self._light.verify(log_it=True)}
+        except Exception as ex:  # noqa: BLE001
+            return {"ok": False, "checks": [], "msg": str(ex)}
 
     def light_reset(self):
         """Called every time the Lighting page opens."""
@@ -789,9 +810,24 @@ class Api(AssistantApiPart, AssistantChatPart):
                       merge="light_device:" + key)
         return self.light_state()
 
-    def light_zone(self, key, zone, size=None, per=None, empty=None):
-        self._light.set_zone(key, zone, size, per, empty)
-        self._light.set_test(key, zone, None)
+    def light_zone(self, key, zone, size=None, per=None, empty=None, mount=None):
+        """Save a channel's setup (LED count, fan model, nothing plugged in, where the fans sit). Logged with Undo."""
+        e = self._light
+        before = dict(e.dev_settings(key)["zones"].get(zone) or {}) or None
+        e.set_zone(key, zone, size, per, empty, mount)
+        e.set_test(key, zone, None)
+        after = dict(e.dev_settings(key)["zones"].get(zone) or {})
+        if before != after:
+            if empty:
+                what = "nothing plugged in"
+            elif per:
+                what = f"{int(size or 0) // max(1, int(per))} fans × {int(per)} LEDs"
+            elif size is not None:
+                what = f"{int(size)} LEDs"
+            else:
+                what = "fans at the " + fxspace.MOUNT_NAMES.get(mount or "auto", "Automatic").lower()
+            self._log("light_zone", f"Lights: {key} › {zone} set up ({what})",
+                      before={"key": key, "zone": zone, "saved": before}, after={"key": key, "zone": zone, "saved": after})
         return self.light_state()
 
     def light_test(self, key, zone, spec=None):
@@ -865,11 +901,22 @@ class Api(AssistantApiPart, AssistantChatPart):
             lines.append(f"RGB processes: {procs}")
         except Exception as ex:  # noqa: BLE001
             lines.append(f"process check failed: {ex}")
+        frames = {f["key"]: f for f in e.frame_view()}
+        try:
+            checks = {c["key"]: c for c in e.verify(log_it=True)}
+        except Exception as ex:  # noqa: BLE001
+            checks = {}
+            lines.append(f"colour check failed: {ex}")
         for d in e.device_list():
-            lines.append(f"[{d['key']}] type={d['type']} mode={d['active_mode']} modes={d['modes']} settings={d['settings']}")
+            f = frames.get(d["key"]) or {}
+            lines.append(f"[{d['key']}] type={d['type']} can show={fxspace.CAP_WORDS[d['cap']][0]} mode={d['active_mode']} "
+                         f"direct={'yes' if d.get('direct') else 'NO'} modes={d['modes']} settings={d['settings']}")
+            lines.append(f"     stream: {f.get('say', '?')} | {f.get('rate', 0)} updates/s | {len(f.get('cols') or [])} colours in the last frame"
+                         + (f" | check: {checks[d['key']]['say']}" if d["key"] in checks else ""))
             for z in d["zones"]:
-                lines.append(f"     zone '{z['name']}': {z['leds']} LEDs (min {z['min']}, max {z['max']}, per-fan {z['per']}"
-                             f"{', unconfirmed' if z.get('unconfirmed') else ''})")
+                lines.append(f"     zone '{z['name']}': {z['leds']} LEDs (min {z['min']}, max {z['max']}, per-fan {z['per']}, "
+                             f"fans at {z.get('mount', 'auto')}, can show={fxspace.CAP_WORDS.get(z.get('cap'), ('?',))[0]}"
+                             f"{', NOT SET UP' if z.get('unconfirmed') else ''}{', problem: ' + z['problem'] if z.get('problem') else ''})")
         lines += e.host.log_tail(25)
         return "\n".join(lines)
 
@@ -1564,6 +1611,8 @@ class Api(AssistantApiPart, AssistantChatPart):
                 self._light.L["space"] = b.get("space") or {}
             elif k == "light_device":
                 self._light.set_device(b["key"], **b["settings"])
+            elif k == "light_zone":
+                self._light.restore_zone(b["key"], b["zone"], b.get("saved"))
             elif k == "settings":
                 self._save_settings(b)
                 self._cfg.save()

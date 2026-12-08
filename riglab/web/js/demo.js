@@ -125,7 +125,7 @@ class DemoApi {
     return v.toFixed(1) + " " + d.unit;
   }
   // ------------------------------------------------------------ api
-  async info() { const ui = this.uiCfg ||= this._uiLoad(); return { ui, view: ui.view || "simple", lights: window.EXPLAIN_DATA ? window.EXPLAIN_DATA.lights : {}, version: "3.18.0", admin: true, sensor_driver: true, windows_name: "Alex Preview", platform: "win32", demo: true, status: this.status() }; }
+  async info() { const ui = this.uiCfg ||= this._uiLoad(); return { ui, view: ui.view || "simple", lights: window.EXPLAIN_DATA ? window.EXPLAIN_DATA.lights : {}, version: "3.19.0", admin: true, sensor_driver: true, windows_name: "Alex Preview", platform: "win32", demo: true, status: this.status() }; }
   status() { return { "LibreHardwareMonitor": "active", "liquidctl (fan hubs / AIOs)": "active", "NVIDIA NVML": "active", psutil: "active" }; }
   async snapshot() {
     this.sample(0);
@@ -237,32 +237,92 @@ class DemoApi {
     if (!s.running) out.verdict = s.max >= 90 ? ["PASS (hot)", "No errors, but temps are high."] : ["PASS", "No errors and no throttling detected."];
     return out;
   }
+  /* the demo rig is Eden's own setup: a Corsair Lighting Node Pro with fans on two channels, a SteelSeries
+     Apex 3, Logitech G560 speakers, plus the motherboard's addressable header nobody has set up yet */
   lightDevs() {
-    const L = this.L ||= { set: {}, zones: { "Gigabyte A520I AC|D_LED": { size: 48, unconfirmed: true }, "Corsair Lighting Node Pro|Channel 1": { size: 48, per: 16, unconfirmed: true }, "Corsair Lighting Node Pro|Channel 2": { size: 48, unconfirmed: true } } };
-    const Z = (dev, name, n, min, max) => { const zs = L.zones[dev + "|" + name]; const res = min != null && min !== max; return { name, leds: zs ? (zs.empty ? 0 : zs.size) : n, min: min ?? n, max: max ?? n, resizable: res, per: zs?.per || 0, empty: !!zs?.empty, unconfirmed: !!zs?.unconfirmed }; };
-    const D = (name, type, zones, wireless) => { const s = L.set[name] ||= { enabled: true, brightness: 1, order: "RGB", reverse: false, method: "stream" };
-      zones.forEach((z, i) => z.index = i); return { key: name, name, type, vendor: "", zones, leds: zones.reduce((a, z) => a + z.leds, 0), modes: ["Direct", "Static"], active_mode: "Direct", settings: s, wireless: !!wireless, native: /Lighting Node/.test(name) }; };
+    const L = this.L ||= { set: {}, zones: { "Gigabyte A520I AC|D_LED": { size: 48, unconfirmed: true },
+      "Corsair Lighting Node Pro|Channel 1": { size: 48, per: 16, mount: "front" }, "Corsair Lighting Node Pro|Channel 2": { size: 16, per: 16, mount: "rear" } } };
+    const Z = (dev, name, n, min, max) => { const zs = L.zones[dev + "|" + name]; const res = min != null && min !== max;
+      return { name, leds: zs ? (zs.empty ? 0 : zs.size) : n, min: min ?? n, max: max ?? n, resizable: res, per: zs?.per || 0, empty: !!zs?.empty,
+        unconfirmed: !!zs?.unconfirmed, mount: zs?.mount || "auto", problem: null }; };
+    const D = (name, type, zones, wireless) => { const s = L.set[name] ||= { enabled: true, brightness: 1, order: "RGB", reverse: false, method: "stream", gamma: "auto" };
+      zones.forEach((z, i) => z.index = i);
+      const d = { key: name, name, type, vendor: "", zones, leds: zones.reduce((a, z) => a + z.leds, 0), modes: ["Direct", "Static"], active_mode: "Direct", direct: true,
+        settings: s, wireless: !!wireless, native: false, testing: !!(this.devTests || {})[name], needs_setup: zones.some(z => z.unconfirmed) };
+      const [cap, zc] = FxLib.capability(d); d.cap = cap; zones.forEach(z => { z.cap = zc[z.name] || "whole"; });
+      return d; };
     return [
       D("Gigabyte A520I AC", "Motherboard", [Z("Gigabyte A520I AC", "D_LED", 0, 0, 1024), Z("Gigabyte A520I AC", "LED_C", 1)]),
       D("Gigabyte Radeon RX 7900 GRE GAMING OC", "Gpu", [0, 1, 2, 3, 4].map(i => Z("x", "Zone " + (i + 1), 1))),
       D("Corsair Lighting Node Pro", "Ledstrip", [Z("Corsair Lighting Node Pro", "Channel 1", 0, 0, 204), Z("Corsair Lighting Node Pro", "Channel 2", 0, 0, 204)]),
-      D("Logitech G560", "Speaker", ["Left front", "Left rear", "Right front", "Right rear"].map(n => Z("x", n, 1))),
+      D("Logitech G560 Gaming Speaker", "Speaker", ["Left Front", "Right Front", "Left Rear", "Right Rear"].map(n => Z("x", n, 1))),
       D("SteelSeries Apex 3", "Keyboard", [Z("x", "Keyboard", 10)]),
       D("Logitech G305 Lightspeed", "Mouse", [Z("x", "Logo", 1)], true)];
   }
-  /* the colours each device shows right now: the preview works them out from the current effect */
-  async light_live() {
-    const st = await this.light_state(), s = this.lightPreview || st.state || {};
-    if (st.status !== "running" || !s.effect || s.effect === "Off" || typeof FxLib === "undefined") return { ok: true, running: false, devices: [] };
-    const devs = (st.devices || []).filter(d => d.settings.enabled), S = FxLib.space(FxLib.pieces(devs, this.lightSpace || {}));
-    this._liveClock ||= FxLib.clock();
-    const name = FxLib.resolve(s.effect)[0], t = this._liveClock(s), br = (s.brightness ?? 1) * 255;
-    const cols = FxLib.renderAvg(name, S, t, Object.assign(FxLib.defaults(name), s), { hour: FxLib.nowHour(), inputs: FxLib.previewInputs(t), c1: s.color, c2: s.color2, custom: this.customPal });
-    const by = {};
-    S.where.forEach(([k, z], i) => { ((by[k] ||= {})[z] ||= []).push(cols[i].map(v => Math.round(v * br))); });
-    return { ok: true, running: true, devices: devs.filter(d => by[d.key]).map(d => ({ key: d.key, name: d.name, leds: d.leds,
-      zones: d.zones.filter(z => by[d.key][z.name]).map(z => ({ name: z.name, cols: by[d.key][z.name].slice(0, 48) })) })) };
+  /* The demo "engine": works out one frame for every device the way fxengine/lighting.py do (effect -> one colour
+     for devices that can only show one -> brightness -> device order), keeps it, and both the Lighting diagram and
+     the 3D PC show exactly this frame - just like the real app shows what it really sent. */
+  _demoFrame() {
+    const now = performance.now();
+    if (this._df && now - this._df.at < 30) return this._df.out;
+    const starting = !this.lightT || Date.now() - this.lightT < 2500;
+    let out;
+    if (starting || this.lightPaused || typeof FxLib === "undefined") out = { ok: true, running: false, seq: this._seq || 0, devices: [] };
+    else {
+      const all = this.lightDevs(), devs = all.filter(d => d.settings.enabled);
+      const s = this.lightPreview || this.lightState || Object.assign({ effect: "Rainbow Wave", brightness: 1 }, FxLib.defaults("Rainbow Wave"));
+      const sig = JSON.stringify([devs.map(d => [d.key, d.cap, d.zones.map(z => [z.name, z.leds, z.per, z.mount, z.unconfirmed])]), this.lightSpace || {}]);
+      if (sig !== this._dsig) { this._dsig = sig; this._dS = FxLib.space(FxLib.pieces(devs, this.lightSpace || {})); }
+      const S = this._dS;
+      this._dClock ||= FxLib.clock();
+      const name = FxLib.resolve(s.effect || "Off")[0], t = this._dClock(s);
+      let cols = name === "Off" || !S.n ? S.x.map(() => [0, 0, 0]) : FxLib.renderAvg(name, S, t, Object.assign(FxLib.defaults(name), s),
+        { hour: FxLib.nowHour(), inputs: FxLib.previewInputs(t), c1: s.color, c2: s.color2, custom: this.customPal });
+      cols = FxLib.honest(S, cols, devs);
+      const lay = {};
+      S.where.forEach(([k, zn, i], j) => { ((lay[k] ||= {})[zn] ||= [])[i] = cols[j]; });
+      const wall = Date.now() / 1000;
+      this._seq = (this._seq || 0) + 1;
+      out = { ok: true, running: true, seq: this._seq, devices: all.map(d => {
+        const ds = d.settings, zones = d.zones.filter(z => z.leds > 0).map(z => [z.name, z.leds]);
+        if (!ds.enabled) return { key: d.key, name: d.name, status: "off", say: "Switched off in RigLab", rate: 0, age: null, seq: 0, zones: [], reverse: false, method: ds.method, cols: [], testing: false };
+        const test = (this.devTests || {})[d.key], dot = test ? FxLib.dotPattern(d, (Date.now() - test) / 1000) : null;
+        if (test && (Date.now() - test) / 1000 > 20) delete this.devTests[d.key];
+        const k = (s.brightness ?? 1) * (ds.brightness ?? 1) * 255;
+        let arr = [];
+        for (const [zn, n] of zones) {
+          const wiz = (this.wizTests || {})[d.key + "|" + zn];
+          let zc;
+          if (dot) zc = dot[zn];
+          else if (wiz) zc = FxLib.testPattern(wiz, n);
+          else zc = Array.from({ length: n }, (_, i) => { const c = (lay[d.key] || {})[zn]?.[i] || [0, 0, 0]; return c.map(v => Math.round(Math.max(0, Math.min(255, v * k)))); });
+          if (ds.reverse) zc = zc.slice().reverse();
+          arr = arr.concat(zc);
+        }
+        if (ds.method === "static" && arr.length) arr = arr.map(() => arr[0].slice());
+        return { key: d.key, name: d.name, status: "live", say: "Live", rate: FxLib.rateFor(d), age: 0.01, seq: this._seq, zones, reverse: !!ds.reverse,
+          method: ds.method, cols: arr, testing: !!test };
+      }) };
+    }
+    this._df = { at: now, out };
+    return out;
   }
+  async light_frame() { return this._demoFrame(); }
+  /* the colours each device shows right now (the 3D PC): the same frame, zone by zone in layout order */
+  async light_live() {
+    const fr = this._demoFrame();
+    if (!fr.running) return { ok: true, running: false, devices: [] };
+    const devs = this.lightDevs();
+    return { ok: true, running: true, devices: fr.devices.filter(f => f.cols.length).map(f => {
+      const d = devs.find(x => x.key === f.key) || { zones: [] };
+      let i = 0;
+      return { key: f.key, name: f.name, leds: f.cols.length, zones: f.zones.map(([zn, n]) => {
+        const part = f.cols.slice(i, i + n); i += n;
+        return { name: zn, cols: f.reverse ? part.reverse() : part, per: (d.zones.find(z => z.name === zn) || {}).per || 0 }; }) };
+    }) };
+  }
+  async light_device_test(key, on = true) { this.devTests ||= {}; if (on) this.devTests[key] = Date.now(); else delete this.devTests[key]; return { ok: true }; }
+  async light_check() { return { ok: true, checks: this.lightDevs().filter(d => d.settings.enabled).map(d => ({ key: d.key, ok: true, say: "matches what RigLab sent", differ: 0, leds: d.leds })) }; }
   /* demo copy of fxengine.build_state: an effect's saved settings, then the change, then cleaned */
   _fxState(patch, cur) {
     const name = FxLib.resolve(patch.effect || cur.effect)[0], saved = name !== cur.effect ? (this.fxSaved[name] || {}) : cur;
@@ -283,7 +343,7 @@ class DemoApi {
       upgrade_note: this.upgradeNote === undefined ? (this.upgradeNote = { old: "Rainbow sweep", new: "Rainbow Wave" }) : this.upgradeNote,
       hub: this.fxHub ||= { favourites: ["Aurora", "Fire"], recent: [] }, notes: [], fan_types: { "LL120 / LL140": 16, "QL120 / QL140": 34, "HD120 RGB": 12, "ML120 / ML140 Pro RGB": 4, "SP120 RGB Elite": 8, "Lighting Node LED strip": 10, "LS100 strip (250 mm)": 15 },
       orders: ["RGB", "RBG", "GRB", "GBR", "BRG", "BGR"], exe: "C:\\Program Files\\RigLab\\vendor\\openrgb\\OpenRGB.exe", port: 6743,
-      own_drivers: !!this._own, user_openrgb: false, native_supported: [{ name: "Logitech G560", state: "experimental" }, { name: "SteelSeries Apex 3", state: "needs a USB recording" }, { name: "Corsair Lighting Node Pro", state: "needs a USB recording" }],
+      own_drivers: !!this._own, user_openrgb: false, checks: [], mounts: FxLib.LY.MOUNT_NAMES, native_supported: [{ name: "Logitech G560", state: "experimental" }, { name: "SteelSeries Apex 3", state: "needs a USB recording" }, { name: "Corsair Lighting Node Pro", state: "needs a USB recording" }],
       setup: devs.flatMap(d => d.zones.filter(z => z.unconfirmed).map(z => ({ key: d.key, zone: z.name }))),
       boot: starting ? { state: "none", say: "Windows just started, so RigLab is checking for your lights (this can take up to a minute)." }
         : { state: "good", say: `When RigLab started, it checked for your lights, found ${devs.length} devices and reapplied your last effect.` },
@@ -415,12 +475,37 @@ class DemoApi {
     this._log("lighting", moved && Object.keys(moved).length ? "Moved lights in the layout" : "Put the light layout back to normal", { space: before }, { space: this.lightSpace }, true, "you", "Low", "light_space");
     return this.light_space();
   }
-  async light_device(k, s) { Object.assign(this.L.set[k], s); return this.light_state(); }
-  async light_zone(k, z, size, per, empty) { this.L.zones[k + "|" + z] = { size, per: per || 0, empty: !!empty }; return this.light_state(); }
-  async light_test() { return true; }
+  async light_device(k, s) {
+    const before = Object.fromEntries(Object.keys(s).map(x => [x, this.L.set[k][x]]));
+    Object.assign(this.L.set[k], s);
+    this._log("light_device", `Lights: ${k} settings`, { key: k, settings: before }, { key: k, settings: s }, true, "you", "Low", "light_device:" + k);
+    return this.light_state();
+  }
+  async light_zone(k, z, size, per, empty, mount) {
+    this.lightDevs();
+    const id = k + "|" + z, before = this.L.zones[id] ? Object.assign({}, this.L.zones[id]) : null;
+    const zs = Object.assign({}, before || {});
+    if (size != null) zs.size = size;
+    if (per != null) zs.per = per;
+    if (empty != null) zs.empty = !!empty;
+    if (mount != null) zs.mount = mount;
+    if (size != null || per != null || empty != null) delete zs.unconfirmed;
+    this.L.zones[id] = zs;
+    (this.wizTests ||= {}); delete this.wizTests[id];
+    if (JSON.stringify(before) !== JSON.stringify(zs)) {
+      const what = empty ? "nothing plugged in" : per ? `${Math.floor((size || 0) / per)} fans × ${per} LEDs` : size != null ? `${size} LEDs` : "fans at the " + (FxLib.LY.MOUNT_NAMES[mount] || "Automatic").toLowerCase();
+      this._log("light_zone", `Lights: ${k} › ${z} set up (${what})`, { key: k, zone: z, saved: before }, { key: k, zone: z, saved: zs });
+    }
+    return this.light_state();
+  }
+  async light_test(k, z, spec) { this.wizTests ||= {}; if (spec) this.wizTests[k + "|" + z] = spec; else delete this.wizTests[k + "|" + z]; return true; }
   async light_identify() { return true; }
   async light_rescan() { return this.light_state(); }
-  async light_report() { return "RigLab lighting report (preview mode)"; }
+  async light_report() {
+    const fr = this._demoFrame();
+    return ["RigLab lighting report (preview mode)", ...this.lightDevs().map(d => `[${d.key}] can show=${({ perled: "Per-LED", zones: "Zones", whole: "Whole device", notsetup: "Not set up" })[d.cap]} direct=yes ` +
+      `stream: ${(fr.devices.find(f => f.key === d.key) || {}).say || "?"}`)].join("\n");
+  }
   async light_map() {
     const devs = this.lightDevs().filter(d => d.settings.enabled), fx = [];
     devs.forEach(d => d.zones.forEach(z => {
@@ -718,6 +803,9 @@ class DemoApi {
     if (e.kind === "preset") this.pcur = JSON.parse(JSON.stringify(e.before));
     if (e.kind === "appearance") { Object.assign(this.uiCfg ||= this._uiLoad(), e.before); try { localStorage.setItem("riglab.demo.ui", JSON.stringify(this.uiCfg)); } catch { /* ignore */ } }
     if (e.kind === "lighting") Object.assign(this.lightState, e.before.state);
+    if (e.kind === "light_zone") { if (e.before.saved) this.L.zones[e.before.key + "|" + e.before.zone] = Object.assign({}, e.before.saved); else delete this.L.zones[e.before.key + "|" + e.before.zone]; }
+    if (e.kind === "light_device") Object.assign(this.L.set[e.before.key], e.before.settings);
+    if (e.kind === "light_space") this.lightSpace = Object.assign({}, e.before.space || {});
     if (e.kind === "autostart") this.autostart = e.before.on;
     if (e.kind === "overlay") DemoOverlay.save(Object.assign(DemoOverlay.load(), e.before));
     const n = this._log(e.kind, "Undid: " + e.title, e.after, e.before, false, "undo", e.risk); e.undone_by = n.id;
@@ -857,7 +945,7 @@ class DemoApi {
   async update_download() { this._upd = Date.now(); return this.update_status(); }
   async update_status() { const k = this._upd ? Math.min(1, (Date.now() - this._upd) / 3000) : 0; return { busy: !!this._upd && k < 1, progress: k, msg: k < 1 ? "Downloading…" : "Ready to install. RigLab will close, update, and open again.", ready: k >= 1, version: "3.14.0", notes: "" }; }
   async update_install() { return { ok: false, msg: "Preview mode - nothing to install." }; }
-  async diagnostics_copy() { return { ok: true, text: "RigLab 3.18.0 (preview)\nWindows: Windows-11-10.0.26100\nAdmin: True\nCPU: AMD Ryzen 7 7800X3D\nGPU: NVIDIA GeForce RTX 4070 SUPER" }; }
+  async diagnostics_copy() { return { ok: true, text: "RigLab 3.19.0 (preview)\nWindows: Windows-11-10.0.26100\nAdmin: True\nCPU: AMD Ryzen 7 7800X3D\nGPU: NVIDIA GeForce RTX 4070 SUPER" }; }
   async feedback_send(text) { return (text || "").trim().length < 3 ? { ok: false, error: "Type a few words first." } : { ok: true, msg: "Thanks! (Preview - nothing was sent.)" }; }
   // ---------------------------------------------------------------- RigLab Assistant (3.17): a scripted pretend chat
   _asst() { return (this.asst ||= { settings: { enabled: true, consent: false, proactive: false, keep_history: true }, convs: {}, history: [], used: 1 }); }

@@ -97,11 +97,12 @@ const EffectsHub = {
     this.query = "";
     // tiles: a small pretend rig with its three fans side by side, so waves and spins read clearly at tile size
     this.tileSpace = FxLib.space(FxLib.pieces(FxLib.DEMO_DEVICES.map(d => d.key === "Demo fan hub" ? Object.assign({}, d, { zones: [{ name: "Channel 1", leds: 36, per: 12 }] }) : d),
-      { "Demo fan hub|Channel 1#0": { x: -0.55, y: 0.62, z: 0.5 }, "Demo fan hub|Channel 1#1": { x: 0, y: 0.62, z: 0.5 }, "Demo fan hub|Channel 1#2": { x: 0.55, y: 0.62, z: 0.5 },
-        "Demo strip|Strip#0": { x: 0, y: 0.3, z: 0.5 } }));
-    const devs = (L.devices || []).filter(d => !d.settings || d.settings.enabled);
-    this.bigSpace = FxLib.space(FxLib.pieces(devs.length ? devs : FxLib.DEMO_DEVICES));
-    this.clockBig = FxLib.clock();
+      { "Demo fan hub|Channel 1#0": { x: -0.5, y: 0.62, z: 0 }, "Demo fan hub|Channel 1#1": { x: 0, y: 0.62, z: 0 }, "Demo fan hub|Channel 1#2": { x: 0.5, y: 0.62, z: 0 },
+        "Demo strip|Strip#0": { x: 0, y: 0.25, z: 0 } }));
+    // the big picture: your real lights, showing exactly what RigLab sends them (the preview runs on them too)
+    this.diagram = new LightDiagram.Diagram({ compact: true });
+    this.diagram.setDevices(L.devices || []);
+    this.diagram.start();
     this.search = h("input.fx-search", { type: "search", placeholder: "Search effects - try calm, music or fire", "aria-label": "Search effects",
       oninput: (ev) => { this.query = ev.target.value; this.drawGrid(); } });
     this.tabs = h("div.fx-tabs", { role: "tablist" });
@@ -191,12 +192,11 @@ const EffectsHub = {
   },
   drawSide() {
     const e = FxLib.BY_NAME[this.st.effect] || FxLib.BY_NAME["Rainbow Wave"];
-    this.bigCv = h("canvas.fx-big", { "aria-hidden": "true" });
     const badges = FX_BADGES.filter(([k]) => e[k]).map(([k, label, ic]) => h("span.fx-badge." + k, icon(ic), label));
     this.side.replaceChildren(
-      this.bigCv,
+      h("div.fx-big", this.diagram.el),
       h("div.fx-side-head", h("h3", e.name), h("div.small.muted", e.desc), badges.length ? h("div.fx-badges", badges) : null,
-        h("div.small.faint", this.bigSpace === this.tileSpace ? "" : "Shown on your own lights, laid out round your PC.")),
+        h("div.small.faint", "The picture shows what your real lights are showing right now.")),
       fxSettings(this.st, () => { this.preview(); this.drawFoot(); }, { custom: this.custom, onCustom: (c) => { this.custom = c; } }));
   },
   drawFoot() {
@@ -220,6 +220,7 @@ const EffectsHub = {
   },
   close() {
     cancelAnimationFrame(this.raf);
+    if (this.diagram) { this.diagram.stop(); this.diagram = null; }
     clearTimeout(this.pt);
     this.io && this.io.disconnect();
     this.ro && this.ro.disconnect();
@@ -231,17 +232,10 @@ const EffectsHub = {
   },
   /* animation: the big preview every frame; tiles ~15 times a second, only the ones on screen, a few per frame */
   loop() {
-    let last = 0, turn = 0, lastBig = 0;
+    let last = 0, turn = 0;
     const step = (ms) => {
       if (!this.el || !document.body.contains(this.el)) return;
-      const t = ms / 1000, st = this.st, name = FxLib.resolve(st.effect)[0];
-      if (this.bigCv && ms - lastBig >= 32 && this.bigCv.offsetParent) {          // ~30 fps, and not when hidden
-        lastBig = ms;
-        const ph = this.clockBig(st, t);
-        const cols = FxLib.renderAvg(name, this.bigSpace, ph, Object.assign(FxLib.defaults(name), st), { hour: FxLib.nowHour(), inputs: FxLib.previewInputs(ph), c1: st.color, c2: st.color2, custom: this.custom })
-          .map(c => c.map(v => v * (st.brightness ?? 1)));
-        FxLib.drawRig(this.bigCv, this.bigSpace, cols, { bg: "#07090e" });
-      }
+      const t = ms / 1000;
       if (ms - last > 80) {                                                       // tiles: a third of them each time, ~4 times a second each
         last = ms;
         const vis = [...this.grid.querySelectorAll("canvas.fx-cv")].filter(c => c._vis);
@@ -250,7 +244,7 @@ const EffectsHub = {
           const cv = vis[(turn + i) % vis.length], n = cv._fx, s = Object.assign(FxLib.defaults(n), (this.L.fx_settings || {})[n] || {});
           const ph = cv._clock({ effect: n, speed: s.speed }, t);
           FxLib.drawRig(cv, this.tileSpace, FxLib.renderAvg(n, this.tileSpace, ph, s, { hour: FxLib.nowHour(), inputs: FxLib.previewInputs(ph), c1: this.st.color, c2: this.st.color2, custom: this.custom }),
-            { bg: "#07090e", dot: 1.5 });
+            { bg: "#07090e", dot: 1.5, glow: false });
         }
         turn += per;
       }
@@ -260,74 +254,16 @@ const EffectsHub = {
   },
 };
 
-/* ---------------------------------------------------------------- Layout (Advanced view): drag lights round the PC */
+/* ---------------------------------------------------------------- Layout (Advanced view): drag lights round the PC
+   The same picture as everywhere else; drag a fan, strip or zone to where it really is, so waves travel the right
+   way. Saved straight away (Undo is in Change history). */
 function fxLayoutView(page) {
-  const V = { pieces: [], sel: null };
-  const cv = h("canvas.fx-layout", { "aria-label": "Your lights seen from above. Drag a light to move it." });
-  const side = h("div.card", { style: { padding: "14px" } });
-  const root = h("div.stack", { style: { gap: "12px" } },
-    h("div.card", { style: { padding: "12px" } }, cv,
-      h("div.small.muted.mt", "Seen from above: your PC at the back, the desk in front. Drag a light to where it really is, so waves travel across your setup the right way. Height is on the right.")),
-    side);
-  const W = { x0: -1.4, x1: 1.4, z0: -1.0, z1: 1.8 };
-  const toPx = (x, z) => { const r = cv.getBoundingClientRect(); return [(x - W.x0) / (W.x1 - W.x0) * r.width, (z - W.z0) / (W.z1 - W.z0) * r.height]; };
-  const fromPx = (px, py) => { const r = cv.getBoundingClientRect(); return [W.x0 + px / r.width * (W.x1 - W.x0), W.z0 + py / r.height * (W.z1 - W.z0)]; };
-  V.load = async () => { const r = await App.api.light_space(); V.pieces = r.pieces || []; V.draw(); V.drawSide(); };
-  V.moved = () => Object.fromEntries(V.pieces.filter(p => p.moved).map(p => [p.id, { x: p.x, y: p.y, z: p.z }]));
-  V.save = () => { clearTimeout(V.t); V.t = setTimeout(async () => { await App.api.light_space_save(V.moved()); }, 300); };
-  V.draw = () => {
-    cv.style.height = Math.round((cv.getBoundingClientRect().width || 600) * 0.62) + "px";
-    const [ctx, w, hh] = fitCanvas(cv);
-    ctx.clearRect(0, 0, w, hh);
-    ctx.fillStyle = css("--panel-2"); ctx.fillRect(0, 0, w, hh);
-    const [a, b] = toPx(-0.23, -0.5), [c, d] = toPx(0.23, 0.5);
-    ctx.strokeStyle = css("--line-2"); ctx.lineWidth = 2; ctx.strokeRect(a, b, c - a, d - b);
-    ctx.fillStyle = css("--muted"); ctx.font = "12px " + css("--font"); ctx.textAlign = "center";
-    ctx.fillText("PC case", (a + c) / 2, b - 6);
-    const [, dz] = toPx(0, 0.85); ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.moveTo(0, dz); ctx.lineTo(w, dz); ctx.stroke(); ctx.setLineDash([]);
-    ctx.fillText("desk", 30, dz + 14);
-    V.hits = [];
-    // lights stacked on the same spot from above (front fans one over another) are fanned out a little on screen
-    const groups = new Map();
-    for (const p of V.pieces) { const [px, py] = toPx(p.x, p.z), k = Math.round(px / 14) + "," + Math.round(py / 14); (groups.get(k) || groups.set(k, []).get(k)).push([p, px, py]); }
-    for (const list of groups.values()) list.forEach(([p, px, py], i) => {
-      const spread = list.length > 1 ? 16 + list.length * 2 : 0, ang = (i / list.length) * Math.PI * 2 - Math.PI / 2;
-      const x = px + Math.cos(ang) * spread, y = py + Math.sin(ang) * spread, on = p.id === V.sel, r = p.shape === "ring" ? 10 : 7;
-      ctx.fillStyle = on ? css("--accent") : p.moved ? css("--accent-2") : css("--text");
-      ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
-      if (list.length === 1 || on) { ctx.fillStyle = css("--muted"); ctx.fillText(p.zone.length > 18 ? p.zone.slice(0, 17) + "…" : p.zone, x, y + r + 13); }
-      V.hits.push({ p, x, y, r: r + 5 });
-    });
-  };
-  V.drawSide = () => {
-    const p = V.pieces.find(q => q.id === V.sel);
-    side.replaceChildren(
-      h("div.row", h("h3", { style: { margin: 0 } }, p ? `${p.name} · ${p.zone}` : "Your lights"), h("div.spacer"),
-        h("button.btn.sm.ghost", { onclick: async () => { const r = await App.api.light_space_save(null); V.pieces = r.pieces; V.sel = null; V.draw(); V.drawSide(); toast("Lights put back where RigLab placed them"); } }, "Put all back")),
-      p ? h("div.stack.mt", { style: { gap: "10px" } },
-        sliderRow("Height", 0, 150, Math.round(p.y * 100), 1, "%", v => { p.y = v / 100; p.moved = true; V.save(); V.draw(); }),
-        h("div.small.muted", `${p.count} LED${p.count === 1 ? "" : "s"} · ${p.shape === "ring" ? "a fan" : p.shape === "point" ? "one spot" : "a strip"}`),
-        h("button.btn.sm", { onclick: async () => { await App.api.light_identify(p.key, p.zone); toast("Flashing it white for 3 seconds"); } }, icon("light"), "Identify (flash white)"))
-        : h("div.small.muted.mt", "Click a light to pick it, then drag it. The case is the box at the top; your keyboard, mouse and speakers sit on the desk in front."),
-      h("div.fx-plist", V.pieces.map(q => h("button.chip" + (q.id === V.sel ? ".on" : ""), { type: "button", onclick: () => { V.sel = q.id; V.draw(); V.drawSide(); } },
-        `${q.name.replace(/ \(direct\)$/, "")} · ${q.zone}`))));
-  };
-  let drag = null;
-  cv.addEventListener("pointerdown", (ev) => {
-    const r = cv.getBoundingClientRect(), x = ev.clientX - r.left, y = ev.clientY - r.top;
-    const hit = (V.hits || []).find(hh => Math.hypot(hh.x - x, hh.y - y) <= hh.r);
-    V.sel = hit ? hit.p.id : null; drag = hit ? hit.p : null;
-    if (drag) cv.setPointerCapture(ev.pointerId);
-    V.draw(); V.drawSide();
-  });
-  cv.addEventListener("pointermove", (ev) => {
-    if (!drag) return;
-    const r = cv.getBoundingClientRect(), [x, z] = fromPx(ev.clientX - r.left, ev.clientY - r.top);
-    drag.x = Math.max(-3, Math.min(3, x)); drag.z = Math.max(-3, Math.min(3, z)); drag.moved = true;
-    V.draw();
-  });
-  cv.addEventListener("pointerup", () => { if (drag) V.save(); drag = null; });
-  V.el = root;
-  V.load();
+  const V = {};
+  V.diagram = page.diagramFor({ move: true, onMove: (moved) => { page.moved = moved; clearTimeout(V.t); V.t = setTimeout(() => App.api.light_space_save(moved), 250); }, onPick: null });
+  V.el = h("div.card", { style: { padding: "14px" } },
+    h("div.row.wrap", { style: { marginBottom: "10px", gap: "10px" } }, h("h3", { style: { margin: 0 } }, "Where your lights are"), h("div.spacer"),
+      h("button.btn.sm.ghost", { onclick: async () => { await App.api.light_space_save(null); page.moved = {}; V.diagram.moved = {}; V.diagram.setDevices(page.st.devices, {}); toast("Lights put back where RigLab placed them"); } }, "Put all back")),
+    V.diagram.el,
+    h("div.small.muted.mt", "Your PC from its glass side (front on the right), with the desk in front. Effects use these places: a wave really travels from one light to the next in the order you see here. For fans, it's quickest to pick Front, Back, Top or Bottom under Devices & setup."));
   return V;
 }
