@@ -63,7 +63,15 @@ Lighting Node Pro. There is **no AMD graphics card** in it any more.
 
 ## Everyday commands
 
-- Tests: `python -m pytest -q` (838 pass, 5 skipped on Linux as of 20 Dec 2026). Run before every commit.
+- **Python environment lives outside Dropbox**: `C:\Users\edenm\.venvs\riglab` (Python 3.12, from
+  `requirements.txt` + pytest). Never make a `.venv` inside this folder — Dropbox would sync thousands of files.
+  Run things with `C:/Users/edenm/.venvs/riglab/Scripts/python`.
+- The git repo is the inner `RigLab\RigLab` folder; the outer `RigLab` folder only holds `.claude/launch.json`
+  (the `ui-preview` server for Claude's browser pane, port 8000).
+- Tests: `python -m pytest -q -p no:cacheprovider` (843 pass on Windows as of 20 Dec 2026; 838 + 5 skipped on
+  Linux). Run before every commit. The Windows overlay tests open real windows briefly — that's expected.
+- Eden's installed RigLab.exe is usually running. Starting RigLab from source (`python main.py`) **closes it**
+  (single-instance takeover), so ask before doing that; use the UI preview instead where possible.
 - UI preview without hardware: open `riglab/web/index.html` in a normal browser, or
   `python -m http.server 8000 --directory riglab/web` and go to http://localhost:8000. It uses `js/demo.js`
   (fake numbers). Use this for look-and-feel tweaks — no build needed.

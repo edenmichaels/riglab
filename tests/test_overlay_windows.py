@@ -28,6 +28,13 @@ def _screen_pixel(x, y):
     g.SelectObject.argtypes = [wintypes.HDC, wintypes.HGDIOBJ]
     g.BitBlt.argtypes = [wintypes.HDC, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, wintypes.HDC, ctypes.c_int, ctypes.c_int, wintypes.DWORD]
     g.GetPixel.argtypes = [wintypes.HDC, ctypes.c_int, ctypes.c_int]
+    # 64-bit Windows handles don't fit in a plain int: declare every handle argument
+    g.CreateCompatibleDC.argtypes = [wintypes.HDC]
+    g.CreateCompatibleBitmap.argtypes = [wintypes.HDC, ctypes.c_int, ctypes.c_int]
+    g.SelectObject.restype = wintypes.HGDIOBJ
+    g.DeleteObject.argtypes = [wintypes.HGDIOBJ]
+    g.DeleteDC.argtypes = [wintypes.HDC]
+    u.ReleaseDC.argtypes = [wintypes.HWND, wintypes.HDC]
     scr = u.GetDC(None)
     mem = g.CreateCompatibleDC(scr)
     bmp = g.CreateCompatibleBitmap(scr, 1, 1)
@@ -71,16 +78,34 @@ def test_no_box_behind_the_overlay(overlay):
     assert _wait(lambda: w._shown)
     x, y = c.pos
     corner = (x + 1, y + 1)                          # outside the rounded panel: must show what's underneath
-    c.toggle_hidden()
-    w.redraw()
-    assert _wait(lambda: not w._shown)
-    time.sleep(0.3)
-    under = _screen_pixel(*corner)
-    c.toggle_hidden()
-    w.redraw()
-    assert _wait(lambda: w._shown)
-    time.sleep(0.3)
-    assert _screen_pixel(*corner) == under
+    # A plain still backdrop under the overlay: on a real desktop whatever is behind (a video, a chat
+    # streaming text) can change between the two reads and make the test fail for no reason.
+    tk = pytest.importorskip("tkinter")
+    backdrop = tk.Tk()
+    try:
+        backdrop.overrideredirect(True)
+        backdrop.geometry(f"200x200+{x - 50}+{y - 50}")
+        backdrop.configure(bg="#3080c0")
+        backdrop.attributes("-topmost", True)
+
+        def settle():
+            for _ in range(10):
+                backdrop.update()
+                time.sleep(0.03)
+
+        settle()
+        c.toggle_hidden()
+        w.redraw()
+        assert _wait(lambda: not w._shown)
+        settle()                                     # the overlay goes back on top when it's shown again
+        under = _screen_pixel(*corner)
+        c.toggle_hidden()
+        w.redraw()
+        assert _wait(lambda: w._shown)
+        settle()
+        assert _screen_pixel(*corner) == under
+    finally:
+        backdrop.destroy()
 
 
 def test_edit_mode_takes_clicks_then_locks_again(overlay):
