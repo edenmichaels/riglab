@@ -3,6 +3,11 @@
 Version numbers: MAJOR.MINOR.PATCH. MINOR for new features (like 3.13), PATCH for fixes only (3.13.1).
 The full plain-English notes for each version are in README.txt ("NEW IN ...") and are what the update screen shows.
 
+## Unreleased (next version)
+- Home issue row: the amber dot no longer stretches into a long bar on wide windows
+- Fit to screen: windows wider than 1920 px scale everything up a little (up to 1.5x), on top of Text size
+- Full-screen button on the top bar (after Aa) and F11
+
 ## 3.19.0 - Per-LED control that really works, and a labelled lighting diagram
 - **Root cause of fans changing as one, fixed:** a fan-hub channel nobody had set up (a Lighting Node Pro can't say
   what's plugged in) was laid out as one line running front-to-back through the case, so a left-to-right effect gave

@@ -58,7 +58,8 @@ function drawTopbar() {
       b("advanced", "Advanced", "Every sensor, setting and technical detail")),
     infoTip("Simple view uses plain words and hides risky settings. Advanced view shows every sensor, setting and technical detail. Nothing is removed in Simple view - switch any time."),
     h("button.btn.sm.aa", { title: "Text size", "aria-label": "Text size", onclick: (e) => textSizeMenu(e.currentTarget) },
-      h("span", { style: { fontSize: "11px" } }, "A"), h("span", { style: { fontSize: "16px", fontWeight: 700 } }, "a"))].filter(Boolean));
+      h("span", { style: { fontSize: "11px" } }, "A"), h("span", { style: { fontSize: "16px", fontWeight: 700 } }, "a")),
+    h("button.btn.sm.aa", { title: FullScreen.on ? "Leave full screen (F11)" : "Full screen (F11)", "aria-label": FullScreen.on ? "Leave full screen" : "Full screen", onclick: () => FullScreen.toggle() }, icon(FullScreen.on ? "fullscreen_exit" : "fullscreen"))].filter(Boolean));
   TitleBar.decorate(box);
 }
 
@@ -103,7 +104,7 @@ const MENU_NAME = Object.fromEntries((window.MENU || []).map(m => [m.page, m.nam
 
 function textSizeMenu(anchor) {
   const old = $(".aa-menu"); if (old) { old.remove(); return; }
-  const r = anchor.getBoundingClientRect(), z = +Theme.cur.text_scale || 1;
+  const r = anchor.getBoundingClientRect(), z = Theme.zoom();
   const menu = h("div.aa-menu", { role: "menu", style: { top: (r.bottom / z + 6) + "px", right: (document.documentElement.clientWidth - r.right) / z + "px" } },
     h("div.small.muted", { style: { padding: "4px 8px 6px" } }, "Text size"),
     TEXT_SIZES.map(([v, l]) => h("button" + (+Theme.cur.text_scale === v ? ".on" : ""), { role: "menuitemradio", "aria-checked": +Theme.cur.text_scale === v,
@@ -131,6 +132,11 @@ const THEMES = [
 const TEXT_SIZES = [[0.8, "Small"], [1, "Normal"], [1.25, "Large"], [1.5, "Extra Large"]];
 const Theme = {
   cur: { theme: "dark", accent: "cyan", text_scale: 1 },
+  /* Fit to screen: on windows wider than 1920 (1440p/4K monitors, full screen) everything grows a little so it
+     isn't tiny and stretched. 1920 or narrower: no change. Text size is applied on top. */
+  fit() { const w = window.innerWidth || 1920; return Math.min(1.5, Math.max(1, Math.round(w / 1920 * 20) / 20)); },
+  zoom() { return (+this.cur.text_scale || 1) * (this._fit || this.fit()); },
+  refit() { if (this.fit() !== this._fit) { this.apply({}); if (App.page && App.pageId) go(App.pageId); } },
   mode() { return this.cur.theme === "system" ? (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark") : this.cur.theme; },
   apply(t) {
     this.cur = Object.assign({}, this.cur, t);
@@ -141,8 +147,9 @@ const Theme = {
     d.classList.toggle("reduce-motion", !!this.cur.reduce_motion);
     const z = TEXT_SIZES.some(([v]) => v === +this.cur.text_scale) ? +this.cur.text_scale : 1;
     this.cur.text_scale = z;
-    d.style.setProperty("--zoom", z);
-    document.body && (document.body.style.zoom = z);
+    this._fit = this.fit();
+    d.style.setProperty("--zoom", z * this._fit);
+    document.body && (document.body.style.zoom = z * this._fit);
     try { localStorage.setItem("riglab.theme", JSON.stringify(this.cur)); } catch { /* ignore */ }
   },
   async set(t) {
@@ -152,6 +159,19 @@ const Theme = {
     drawTopbar();
   },
 };
+window.addEventListener("resize", () => { clearTimeout(Theme._rt); Theme._rt = setTimeout(() => Theme.refit(), 300); });
+
+/* Full screen: top-bar button and F11 */
+const FullScreen = {
+  on: false,
+  async toggle() {
+    try { this.on = !!(await App.api.win_fullscreen()); } catch { /* this window can't go full screen */ }
+    drawTopbar();
+    setTimeout(() => Theme.refit(), 400);
+  },
+};
+document.addEventListener("keydown", (e) => { if (e.key === "F11" && !e.repeat) { e.preventDefault(); FullScreen.toggle(); } });
+document.addEventListener("fullscreenchange", () => { if (App.demo) { FullScreen.on = !!document.fullscreenElement; drawTopbar(); } });
 matchMedia("(prefers-color-scheme: light)").addEventListener("change", () => { if (Theme.cur.theme === "system") Theme.apply({}); });
 
 function drawNav() {
@@ -333,7 +353,7 @@ const UndoBtn = {
   },
   menu(anchor) {
     const old = $(".undo-menu"); if (old) { old.remove(); return; }
-    const z = +Theme.cur.text_scale || 1, r = anchor.getBoundingClientRect();
+    const z = Theme.zoom(), r = anchor.getBoundingClientRect();
     const when = (t) => new Date(t * 1000).toLocaleString([], { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
     const menu = h("div.undo-menu.aa-menu", { role: "menu", style: { top: (r.bottom / z + 6) + "px", right: (document.documentElement.clientWidth - r.right) / z + "px" } },
       h("div.small.muted", { style: { padding: "4px 8px 6px" } }, "Recent changes"),

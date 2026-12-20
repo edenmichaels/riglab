@@ -71,6 +71,8 @@ MAP = {
  "calendar": "calendar",
  "window_min": "minus",
  "window_max": "square",
+ "fullscreen": "maximize",
+ "fullscreen_exit": "minimize",
  "window_restore": "copy",
  "close": "x",
  "chevron": "chevron-down",

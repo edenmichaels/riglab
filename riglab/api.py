@@ -101,6 +101,12 @@ class Api(AssistantApiPart, AssistantChatPart):
         self._maxed = not getattr(self, "_maxed", False)
         return True
 
+    def win_fullscreen(self):
+        """Full screen on/off (top-bar button and F11). Returns True when the window is now full screen."""
+        self._app.window.toggle_fullscreen()
+        self._full = not getattr(self, "_full", False)
+        return self._full
+
     def win_close(self):
         if self._app._on_closing():            # same as the Windows X: hides to the tray, or quits
             self._app.quit()

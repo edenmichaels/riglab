@@ -1056,6 +1056,7 @@ class DemoApi {
       ["Crash reports", "Only if you turn them on", "Version, Windows version and the error - no names", "RigLab licence server"]].map(([what, when, sent, where]) => ({ what, when, sent, where }));
   }
   async win_minimize() { return true; }
+  async win_fullscreen() { try { if (document.fullscreenElement) await document.exitFullscreen(); else await document.documentElement.requestFullscreen(); } catch { /* not allowed here */ } return !!document.fullscreenElement; }
   async win_maximize() { return true; }
   async win_close() { return true; }
 

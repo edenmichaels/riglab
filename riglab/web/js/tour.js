@@ -28,7 +28,7 @@ const Tour = {
     while (step && (!el || !el.getClientRects().length)) { this.i++; step = TOUR[this.i]; el = step && $(step.sel); }   // skip what isn't on screen
     if (!step) return this.finish();
     el.scrollIntoView({ block: "center", behavior: "instant" });
-    const z = +Theme.cur.text_scale || 1;
+    const z = Theme.zoom();
     const r = el.getBoundingClientRect();
     const R = { left: r.left / z, top: r.top / z, width: r.width / z, height: r.height / z };
     const spot = h("div.tour-spot", { style: { left: (R.left - 6) + "px", top: (R.top - 6) + "px", width: (R.width + 12) + "px", height: (R.height + 12) + "px" } });

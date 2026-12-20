@@ -28,6 +28,7 @@ Update age, change history, benchmark history, Game Doctor results.
 | `info` | read | `get_system_overview` | no | riglab/api.py | App version, admin, view - the assistant gets the view and plan with every message |
 | `win_minimize` | window |  | no | riglab/api.py | Window buttons |
 | `win_maximize` | window |  | no | riglab/api.py | Window buttons |
+| `win_fullscreen` | window |  | no | riglab/api.py | Full-screen button (top bar) and F11 |
 | `win_close` | window |  | no | riglab/api.py | Window buttons |
 | `ui_set` | ui-only |  | yes | riglab/api.py | Theme, colours, text size, favourites - the person's own look; not something to change for them |
 | `snapshot` | read | `get_live_sensors` | no | riglab/api.py | Check temperatures and speeds right now |

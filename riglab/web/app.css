@@ -208,7 +208,7 @@ table.t tr.group td { background: var(--bg-2); font-weight: 650; color: var(--te
 table.t tr.sub td { color: var(--faint); font-size: 11.5px; text-transform: uppercase; letter-spacing: .7px; padding: 8px 12px 4px; border: none; }
 
 .split { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(320px, 1fr); gap: 16px; align-items: start; }
-.scroll-box { max-height: calc(100vh - 220px); overflow: auto; }
+.scroll-box { max-height: calc(100vh / var(--zoom, 1) - 220px); overflow: auto; }
 .sticky { position: sticky; top: 0; }
 
 /* hardware */
@@ -546,7 +546,7 @@ details.key .key-body { display: grid; gap: 6px; padding: 8px 12px; margin-top: 
 .preset.on { border-color: var(--good); background: rgba(var(--good-rgb), .08); box-shadow: 0 0 0 1px var(--good) inset; }
 .preset-name { font-weight: 650; display: flex; gap: 8px; align-items: center; }
 .preset-note { grid-column: 1 / -1; }
-.modal.drawer { max-width: 560px; max-height: calc(100vh - 40px); overflow-y: auto; }
+.modal.drawer { max-width: 560px; max-height: calc(100vh / var(--zoom, 1) - 40px); overflow-y: auto; }
 .pp-sec { display: grid; grid-template-columns: 150px 1fr; gap: 14px; padding: 10px 0; border-bottom: 1px solid var(--line); line-height: 1.5; }
 .pp-list { margin: 0; padding-left: 18px; }
 .pp-list li { margin: 2px 0; }
@@ -584,10 +584,8 @@ details.key .key-body { display: grid; gap: 6px; padding: 8px 12px; margin-top: 
 .tip-txt { flex: 1; line-height: 1.45; }
 .flash { animation: flash 2s ease; }
 @keyframes flash { 0%, 60% { box-shadow: 0 0 0 3px var(--accent); } 100% { box-shadow: none; } }
-.home-top { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 340px); gap: 20px; align-items: stretch; }
 .start-here { display: flex; flex-direction: column; gap: 8px; }
 .start-here .goal { padding: 12px 14px; }
-@media (max-width: 1100px) { .home-top { grid-template-columns: 1fr; } }
 .impact { min-width: 92px; text-align: center; }
 .file-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 12px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line); }
 .file-row:last-child { border-bottom: 0; }
@@ -938,7 +936,7 @@ html.reduce-motion .skeleton { animation: none; }
 .home-wrap { container-type: inline-size; }
 .home3 { display: grid; gap: 22px; grid-template-columns: minmax(0, 1.45fr) minmax(300px, 1fr);
   grid-template-areas: "welcome lighting" "dock dock"; grid-template-rows: 1fr auto;
-  min-height: calc(100vh - 140px); }
+  min-height: calc(100vh / var(--zoom, 1) - 140px); }
 .home-welcome { grid-area: welcome; display: flex; flex-direction: column; gap: 22px; padding: 26px 28px;
   border-radius: calc(var(--radius) + 4px); background: linear-gradient(160deg, rgba(var(--accent-rgb), .07), transparent 55%), var(--panel); }
 .home-lighting { grid-area: lighting; display: flex; flex-direction: column; gap: 14px; padding: 22px 22px 20px;
@@ -948,13 +946,14 @@ html.reduce-motion .skeleton { animation: none; }
 .home-health { display: flex; align-items: center; gap: 30px; flex-wrap: wrap; }
 .home-health .hdial-wrap { flex: none; }
 .home-health .hdial-say { max-width: 230px; }
-.home-health-side { flex: 1; min-width: 260px; display: flex; flex-direction: column; gap: 18px; }
+.home-health-side { flex: 1; min-width: min(100%, 360px); display: flex; flex-direction: column; gap: 18px; }
 .home-issue { display: grid; gap: 10px; }
 .home-line { display: flex; align-items: center; gap: 10px; font-size: 16px; line-height: 1.45; background: none; border: 0; color: inherit;
   font-family: inherit; text-align: left; padding: 0; }
 .home-line svg { width: 16px; height: 16px; flex: none; color: var(--muted); }
-.home-top { padding: 10px 12px; border-radius: 10px; background: var(--panel-2); font-size: 15px; }
-.home-top > span { flex: 1; }
+/* dot · message · Fix it · Ask on one row: only the message wraps, so nothing gets squashed at any window size */
+.home-top { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; column-gap: 10px; padding: 10px 12px; border-radius: 10px;
+  background: var(--panel-2); font-size: 15px; }
 .home-facts { display: grid; gap: 2px; }
 .home-fact { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 9px 4px;
   border-top: 1px solid color-mix(in srgb, var(--line) 55%, transparent); font-size: 15px; }
@@ -1067,7 +1066,7 @@ html.glass .home-welcome, html.glass .home-lighting, html.glass .home-dock {
 /* ---------------- 3.17 RigLab Assistant: chat panel, action cards, Ask buttons ---------------- */
 .asst-top { gap: 6px; margin-right: 6px; border-color: rgba(var(--accent-rgb), .45); color: var(--accent); }
 .asst-top svg { width: 15px; height: 15px; }
-.asst { position: fixed; top: 0; right: 0; bottom: 0; width: min(440px, 100vw); z-index: 900; display: flex; flex-direction: column;
+.asst { position: fixed; top: 0; right: 0; bottom: 0; width: min(440px, 100vw / var(--zoom, 1)); z-index: 900; display: flex; flex-direction: column;
   background: var(--panel); border-left: 1px solid var(--line); box-shadow: -18px 0 40px rgba(0,0,0,.28);
   transform: translateX(105%); transition: transform .22s ease; }
 .asst.open { transform: none; }
