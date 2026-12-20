@@ -89,10 +89,10 @@ Lighting Node Pro. There is **no AMD graphics card** in it any more.
 
 ## Branches — read this
 
-`main` is out of date (3.17.0). The newest work was stacked on feature branches and never merged:
-`effects-hub` (3.18.0) → `per-led-diagram` (3.19.0). This folder is `per-led-diagram` + the Claude Code setup,
-on a branch called `claude-code`. **First job in Claude Code: push `claude-code`, open a PR into `main`,
-merge it, and work from `main` from then on** (one short-lived branch per change, merged when tests pass).
+`main` is current (3.19.0 + the Claude Code setup, merged in PR #21 on 20 Dec 2026). Work from `main`:
+one short-lived branch per change, merged when tests pass. The GitHub connector can open PRs but isn't allowed
+to merge them (403), and `gh` isn't installed. Once GitHub's "check" passes, merge with git:
+`git checkout main && git merge --ff-only <branch> && git push origin main` (GitHub then marks the PR merged).
 The old branches (`feature/*`, `licensing`, `home-3d`, etc.) are all already inside this code and can be deleted
 once Eden agrees. `feature/overlay-fps`, `feature/simple-mode`, `feature/simple-polish` each have 1–3 old commits
 (3.7–3.9 era) that were superseded; don't revive them.
